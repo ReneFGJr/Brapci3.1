@@ -297,14 +297,17 @@ class Download extends Model
 
         $this->showWaitingScreen();
 
-        $content = read_link($fileURL);
+        $content = $this->fetchDownloadUrl($fileURL, $url);
 
-        if (!$content) {
+        if ($content === null || !str_starts_with($content, '%PDF-')) {
             echo "Erro ao realizar download.";
             return;
         }
 
-        file_put_contents($pdfFile, $content);
+        if (file_put_contents($pdfFile, $content) === false) {
+            echo "Erro ao salvar o PDF.";
+            return;
+        }
 
         $this->create_FileStorage($idc, $pdfFile);
 
@@ -434,10 +437,13 @@ class Download extends Model
         // ==========================================================
         // Download da página
         // ==========================================================
-        $html = read_link($url, 'curl', true);
+        $html = $this->fetchDownloadUrl($url);
 
         if (empty($html)) {
             return null;
+        }
+        if (str_starts_with($html, '%PDF-')) {
+            return $url;
         }
 
         // Algumas instalações antigas do OCS
@@ -446,7 +452,7 @@ class Download extends Model
             str_contains($html, 'noframes')
         ) {
             $url = str_replace('paper/view', 'paper/viewPaper', $url);
-            $html = read_link($url, 'curl', true);
+            $html = $this->fetchDownloadUrl($url) ?? '';
         }
 
         // ==========================================================
@@ -482,6 +488,36 @@ class Download extends Model
         return null;
     }
 
+    private function fetchDownloadUrl(string $url, ?string $referer = null): ?string
+    {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_FAILONERROR => true,
+            CURLOPT_ENCODING => '',
+            CURLOPT_USERAGENT => 'Brapci PDF Downloader/1.0',
+        ]);
+        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
+            curl_setopt($curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        }
+        if ($referer !== null) {
+            curl_setopt($curl, CURLOPT_REFERER, $referer);
+        }
+
+        $content = curl_exec($curl);
+        if (!is_string($content)) {
+            log_message('warning', 'Falha ao acessar PDF ou página do artigo: ' . curl_error($curl));
+            return null;
+        }
+        return $content;
+    }
+
     private function extractCitationPdf(string $html): ?string
     {
         if (
@@ -499,7 +535,6 @@ class Download extends Model
 
     private function extractButtonPdf(string $html): ?string
     {
-        pre($html);
         preg_match_all('/<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>/is', $html, $matches);
 
         foreach ($matches[1] as $url) {
@@ -511,7 +546,7 @@ class Download extends Model
                 preg_match('#/article/view/\d+/\d+$#', $url) ||
                 preg_match('#/article/download/#', $url)
             ) {
-                return $url;
+                return str_replace('/article/view/', '/article/download/', $url);
             }
         }
 
