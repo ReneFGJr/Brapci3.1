@@ -603,7 +603,8 @@ class Index extends Model
                         $detail = trim((string)$issue['is_place']);
                         if (trim((string)$issue['is_thema']) !== '') $detail .= ($detail !== '' ? ' · ' : '').$issue['is_thema'];
                         $status = (int)$issue['is_visible'] === 1 ? '<span class="badge bg-success-subtle text-success">Visível</span>' : '<span class="badge bg-secondary-subtle text-secondary">Oculto</span>';
-                        if (isset($issue['is_source_issue_use'])) {
+                        $grouped = isset($issue['is_source_issue_use']);
+                        if ($grouped) {
                             $status = '<span class="badge" style="background-color:#ffe4c7;color:#8b3a00">Agrupado</span>';
                         }
                         $sx .= '<tr><td class="ps-4 fw-semibold">'.htmlspecialchars($issue['is_year'], ENT_QUOTES, 'UTF-8').'</td>';
@@ -614,7 +615,14 @@ class Index extends Model
                         $issueId = (int)$issue['id_is'];
                         $sx .= '<td class="text-end pe-4"><div class="d-inline-flex flex-nowrap gap-2">';
                         $sx .= '<a class="btn btn-sm btn-outline-secondary" title="Ver trabalhos" aria-label="Ver trabalhos" href="'.esc(site_url('admin/issue/works/'.$issueId), 'attr').'">'.bsicone('list').'</a>';
-                        $sx .= '<a class="btn btn-sm btn-outline-primary" title="Editar fascículo" aria-label="Editar fascículo" href="'.PATH.'admin/issue/edit/'.$issueId.'">'.bsicone('edit').'</a></div></td></tr>';
+                        $sx .= '<a class="btn btn-sm btn-outline-primary" title="Editar fascículo" aria-label="Editar fascículo" href="'.PATH.'admin/issue/edit/'.$issueId.'">'.bsicone('edit').'</a>';
+                        if ($grouped && (int)$issue['is_works'] > 0) {
+                            $joinUrl = site_url('admin/issue/works/'.$issueId) . '?join=1';
+                            $sx .= '<a class="btn btn-sm btn-outline-warning" title="JOIN" aria-label="JOIN" href="'.esc($joinUrl, 'attr').'">'
+                                . '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+                                . '<path d="M2 3h2l4 5m-6 5h2l4-5h6m-3-3 3 3-3 3"/></svg></a>';
+                        }
+                        $sx .= '</div></td></tr>';
                     }
                     $sx .= '</tbody></table></div>';
                 }
@@ -641,12 +649,38 @@ class Index extends Model
         $source = (new \App\Models\Base\Sources())->find((int)$issue['is_source']);
         $html .= '<p class="text-secondary">' . esc($source['jnl_name'] ?? '') . ' · Fascículo #' . $id . '</p>';
         $rdfId = (int)$issue['is_source_issue'];
+        $joining = service('request')->getGet('join') === '1';
+        $targetRdf = (int)$issue['is_source_issue_use'];
+        $previewKey = 'issue_join_' . $id;
+        if ($joining && service('request')->is('post')) {
+            $preview = session()->get($previewKey);
+            $token = service('request')->getPost('join_token');
+            if (!is_array($preview) || !is_string($token) || !hash_equals($preview['token'], $token)) {
+                $html .= '<p class="alert alert-warning">A confirmação expirou. Confira a lista e tente novamente.</p>';
+            } else {
+                session()->remove($previewKey);
+                try {
+                    $result = (new \App\Models\Base\IssuesWorks())->transferIssueWorks($id, $preview['origin'], $preview['target'], $preview['links']);
+                    return $html . '<div class="alert alert-success"><p>' . $result['moved']
+                        . ' vínculo(s) transferido(s).</p><ul class="mb-0">'
+                        . '<li>Fascículo de origem (RDF ' . $preview['origin'] . '): ' . $result['origin'] . ' trabalho(s)</li>'
+                        . '<li>Fascículo de destino (RDF ' . $preview['target'] . '): ' . $result['target'] . ' trabalho(s)</li>'
+                        . '</ul></div></div>';
+                } catch (\DomainException $e) {
+                    $html .= '<p class="alert alert-warning">' . esc($e->getMessage()) . '</p>';
+                }
+            }
+        }
+        if ($joining) {
+            $html .= '<div class="alert alert-warning"><strong>Prévia do JOIN</strong><br>'
+                . 'Origem: ' . $rdfId . ' · Destino: ' . $targetRdf . '</div>';
+        }
         if ($rdfId <= 0) {
             return $html . '<p>Este fascículo ainda não tem identificador RDF.</p></div>';
         }
 
         $works = (new \App\Models\Base\IssuesWorks())
-            ->select("siw_work_rdf AS ID, COALESCE(NULLIF(TRIM(siw_title), ''), dataset.TITLE) AS TITLE", false)
+            ->select("id_siw, siw_work_rdf AS ID, COALESCE(NULLIF(TRIM(siw_title), ''), dataset.TITLE) AS TITLE", false)
             ->join('brapci_elastic.dataset', 'dataset.ID = siw_work_rdf', 'left')
             ->where('siw_issue', $rdfId)
             ->orderBy('id_siw', 'ASC')
@@ -655,15 +689,34 @@ class Index extends Model
             return $html . '<p>Nenhum trabalho vinculado a este fascículo.</p></div>';
         }
 
+        if ($joining) {
+            $html .= '<h2 class="h5">' . count($works) . ' trabalho(s) a transferir</h2>';
+        }
         $html .= '<ul class="list-group">';
+        $links = [];
         foreach ($works as $work) {
             $workId = (int)$work['ID'];
+            $links[(int)$work['id_siw']] = $workId;
             $title = trim((string)($work['TITLE'] ?? ''));
             $url = site_url('admin/v/' . $workId);
             $html .= '<li class="list-group-item"><a href="' . esc($url, 'attr') . '">'
                 . esc($title !== '' ? $title : 'Trabalho #' . $workId) . '</a></li>';
         }
-        return $html . '</ul></div>';
+        $html .= '</ul>';
+        if ($joining && $targetRdf > 0 && $targetRdf !== $rdfId) {
+            $target = $issues->where('is_source_issue', $targetRdf)->findAll(2);
+            if (count($target) === 1) {
+                $token = bin2hex(random_bytes(32));
+                session()->set($previewKey, ['token' => $token, 'origin' => $rdfId, 'target' => $targetRdf, 'links' => $links]);
+                $action = site_url('admin/issue/works/' . $id) . '?join=1';
+                $html .= '<form class="mt-3" method="post" action="' . esc($action, 'attr') . '">'
+                    . csrf_field() . '<input type="hidden" name="join_token" value="' . esc($token, 'attr') . '">'
+                    . '<button type="submit" class="btn btn-warning">Confirmar transferência</button></form>';
+            } else {
+                $html .= '<p class="alert alert-warning mt-3">O fascículo de destino precisa existir e ser único.</p>';
+            }
+        }
+        return $html . '</div>';
     }
 
     function reports()

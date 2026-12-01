@@ -68,6 +68,73 @@ class IssuesWorks extends Model
     }
 
 
+    public function transferIssueWorks(int $issueId, int $origin, int $target, array $expectedLinks): array
+    {
+        if ($origin <= 0 || $target <= 0 || $origin === $target || $expectedLinks === []) {
+            throw new \DomainException('A origem, o destino e os trabalhos precisam ser válidos.');
+        }
+
+        $db = $this->db;
+        $db->transException(true)->transBegin();
+        try {
+            $issues = $db->query(
+                'SELECT id_is, is_source, is_source_issue, is_source_issue_use FROM source_issue '
+                . 'WHERE is_source_issue IN (?, ?) ORDER BY id_is FOR UPDATE',
+                [$origin, $target]
+            )->getResultArray();
+            $byRdf = array_column($issues, null, 'is_source_issue');
+            $source = $byRdf[$origin] ?? null;
+            $destination = $byRdf[$target] ?? null;
+            if (count($issues) !== 2 || $source === null || $destination === null
+                || (int)$source['id_is'] !== $issueId || (int)$source['is_source_issue_use'] !== $target) {
+                throw new \DomainException('A origem ou o destino mudou. Confira a prévia novamente.');
+            }
+
+            $rows = $db->query(
+                'SELECT id_siw, siw_issue, siw_work_rdf FROM source_issue_work '
+                . 'WHERE siw_issue IN (?, ?) ORDER BY id_siw FOR UPDATE',
+                [$origin, $target]
+            )->getResultArray();
+            $sourceLinks = [];
+            $destinationWorks = [];
+            foreach ($rows as $row) {
+                $workId = (int)$row['siw_work_rdf'];
+                if ((int)$row['siw_issue'] === $origin) {
+                    $sourceLinks[(int)$row['id_siw']] = $workId;
+                } else {
+                    $destinationWorks[] = $workId;
+                }
+            }
+
+            if ($sourceLinks !== $expectedLinks) {
+                throw new \DomainException('A lista de trabalhos mudou. Confira a prévia novamente.');
+            }
+            if (array_intersect($sourceLinks, $destinationWorks) !== []) {
+                throw new \DomainException('O destino já contém trabalhos da origem. Resolva os vínculos duplicados antes de confirmar.');
+            }
+
+            $db->table('source_issue_work')->where('siw_issue', $origin)
+                ->whereIn('id_siw', array_keys($sourceLinks))
+                ->update(['siw_issue' => $target, 'siw_journal' => (int)$destination['is_source']]);
+            if ($db->affectedRows() !== count($sourceLinks)) {
+                throw new \DomainException('A transferência ficou incompleta. Nenhum vínculo foi alterado.');
+            }
+
+            $totals = [];
+            foreach ([$origin => $source, $target => $destination] as $rdfId => $issue) {
+                $totals[$rdfId] = $db->table('source_issue_work')->where('siw_issue', $rdfId)->countAllResults();
+                $db->table('source_issue')->where('id_is', $issue['id_is'])->update(['is_works' => $totals[$rdfId]]);
+            }
+            if (!$db->transStatus() || !$db->transCommit()) {
+                throw new \RuntimeException('Não foi possível confirmar a transferência.');
+            }
+            return ['moved' => count($sourceLinks), 'origin' => $totals[$origin], 'target' => $totals[$target]];
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            throw $e;
+        }
+    }
+
     function issueWorks($id_rdf)
     {
         /*
