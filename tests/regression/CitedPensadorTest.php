@@ -74,7 +74,7 @@ try {
     };
     $db->query('CREATE TEMPORARY TABLE test_author_data (d_r1 INT, d_r2 INT, d_p INT)');
     $db->query('CREATE TEMPORARY TABLE test_author_class (id_c INT, c_class VARCHAR(100))');
-    $db->query('CREATE TEMPORARY TABLE test_thinkers (id INT, nome VARCHAR(100))');
+    $db->query('CREATE TEMPORARY TABLE test_thinkers (id INT, nome VARCHAR(100), nome_citacao VARCHAR(100))');
     $db->table('test_author_class')->insertBatch([
         ['id_c' => 1, 'c_class' => 'hasAuthor'], ['id_c' => 2, 'c_class' => 'hasSubject'],
     ]);
@@ -86,7 +86,9 @@ try {
         ['d_r1' => 400, 'd_r2' => 8, 'd_p' => 1],
     ]);
     $db->table('test_thinkers')->insertBatch([
-        ['id' => 10, 'nome' => 'Silva'], ['id' => 20, 'nome' => 'Souza'],
+        ['id' => 10, 'nome' => 'Silva', 'nome_citacao' => 'SILVA, J.'],
+        ['id' => 20, 'nome' => 'Souza', 'nome_citacao' => 'SOUZA, M.'],
+        ['id' => 30, 'nome' => 'Pereira', 'nome_citacao' => 'PEREIRA, A.'],
     ]);
     $db->table('cited_pensador')->insert(['pensador_id' => 20, 'cited_normalize_id' => 3]);
     $db->table('cited_article')->insert(['ca_normalized' => 3, 'ca_rdf' => 200]);
@@ -195,7 +197,58 @@ try {
     verifyLink($db->table('cited_pensador')->where('pensador_id', 10)->where('cited_normalize_id', 1)->countAllResults() === 0, 'Desvincular apenas pensador selecionado');
     verifyLink($db->table('cited_normalize')->where('id_ca', 1)->countAllResults() === 1, 'Desvincular preserva a obra');
     verifyLink($db->table('cited_pensador')->where('pensador_id', 20)->where('cited_normalize_id', 1)->countAllResults() === 1, 'Desvincular preserva outros pensadores');
-    echo "OK: candidatos, citações, seleção, agrupamento e desvinculação.\n";
+    $db->table('cited_article')->emptyTable();
+    $db->table('cited_normalize')->insertBatch([
+        ['id_ca' => 5, 'ca_text' => 'Obra compartilhada A', 'ca_year' => 2000],
+        ['id_ca' => 6, 'ca_text' => 'Obra compartilhada B', 'ca_year' => 2010],
+        ['id_ca' => 7, 'ca_text' => 'Obra do outro pensador', 'ca_year' => 2015],
+        ['id_ca' => 8, 'ca_text' => 'Obra de autoria compartilhada A', 'ca_year' => 2016],
+        ['id_ca' => 9, 'ca_text' => 'Obra de autoria compartilhada B', 'ca_year' => 2017],
+        ['id_ca' => 11, 'ca_text' => 'Outra obra do outro pensador', 'ca_year' => 2018],
+    ]);
+    $db->table('cited_pensador')->insertBatch([
+        ['pensador_id' => 10, 'cited_normalize_id' => 5],
+        ['pensador_id' => 10, 'cited_normalize_id' => 6],
+        ['pensador_id' => 10, 'cited_normalize_id' => 8],
+        ['pensador_id' => 10, 'cited_normalize_id' => 9],
+        ['pensador_id' => 20, 'cited_normalize_id' => 7],
+        ['pensador_id' => 20, 'cited_normalize_id' => 11],
+        ['pensador_id' => 30, 'cited_normalize_id' => 8],
+        ['pensador_id' => 30, 'cited_normalize_id' => 9],
+    ]);
+    $db->table('cited_article')->insertBatch([
+        ['ca_normalized' => 5, 'ca_rdf' => 9001, 'ca_year_origem' => 2000],
+        ['ca_normalized' => 6, 'ca_rdf' => 9001, 'ca_year_origem' => 2000],
+        ['ca_normalized' => 7, 'ca_rdf' => 9001, 'ca_year_origem' => 2000],
+        ['ca_normalized' => 11, 'ca_rdf' => 9001, 'ca_year_origem' => 2000],
+        ['ca_normalized' => 8, 'ca_rdf' => 9001, 'ca_year_origem' => 2000],
+        ['ca_normalized' => 5, 'ca_rdf' => 9002, 'ca_year_origem' => 2010],
+        ['ca_normalized' => 7, 'ca_rdf' => 9002, 'ca_year_origem' => 2010],
+    ]);
+    verifyLink($model->couplingRankingByThinker(10) ===
+        "*Vertices 3\r\n"
+        . "1 \"Pereira\" ellipse x_fact 7.00 y_fact 7.00\r\n"
+        . "2 \"Silva\" ellipse x_fact 10.00 y_fact 10.00\r\n"
+        . "3 \"Souza\" ellipse x_fact 10.00 y_fact 10.00\r\n"
+        . "*Edges\r\n"
+        . "1 2 1\r\n"
+        . "1 3 1\r\n"
+        . "2 3 2\r\n",
+        'Acoplamento retorna grafo Pajek NET com pesos por ca_rdf e tamanhos proporcionais ao grau ponderado');
+    verifyLink($model->couplingByThinker(10) === $model->couplingRankingByThinker(10),
+        'O método de grafo mantém a mesma representação Pajek NET');
+    verifyLink($model->couplingTimelineByThinker(10) === [
+        ['id' => 20, 'nome' => 'Souza', 'nome_citacao' => 'SOUZA, M.', 'total' => 2, 'unknown_year' => 0,
+            'years' => [['year' => 2000, 'total' => 1], ['year' => 2010, 'total' => 1]]],
+        ['id' => 30, 'nome' => 'Pereira', 'nome_citacao' => 'PEREIRA, A.', 'total' => 1, 'unknown_year' => 0,
+            'years' => [['year' => 2000, 'total' => 1]]],
+    ], 'Timeline do acoplamento usa o ano dos artigos citantes em comum');
+    verifyLink($model->coauthorsByThinker(10) === [
+        ['id' => 30, 'nome' => 'Pereira'],
+    ], 'Coautores normaliza a direção da consulta e remove pensadores repetidos');
+    verifyLink($model->couplingRankingByThinker(999) === "*Vertices 0\r\n*Edges\r\n",
+        'Pensador sem obras retorna grafo Pajek NET vazio');
+    echo "OK: candidatos, citações, acoplamento, seleção, agrupamento e desvinculação.\n";
 } finally {
     $db->query('DROP TEMPORARY TABLE IF EXISTS test_author_data');
     $db->query('DROP TEMPORARY TABLE IF EXISTS test_author_class');

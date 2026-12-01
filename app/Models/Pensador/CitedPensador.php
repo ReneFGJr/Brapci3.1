@@ -143,6 +143,237 @@ class CitedPensador extends Model
         return $thinkers;
     }
 
+    public function couplingRankingByThinker(int $thinkerId): string
+    {
+        return $this->couplingByThinker($thinkerId);
+    }
+
+    public function couplingByThinker(int $thinkerId): string
+    {
+        $graph = $this->couplingGraph($thinkerId);
+        $vertices = $graph['vertices'];
+        if ($vertices === []) {
+            return "*Vertices 0\r\n*Edges\r\n";
+        }
+
+        uasort($vertices, static fn ($a, $b) => strnatcasecmp($a['nome'], $b['nome'])
+            ?: ($a['id'] <=> $b['id']));
+
+        $vertexIds = [];
+        $strengths = [];
+        foreach ($vertices as $vertex) {
+            $vertexIds[$vertex['id']] = count($vertexIds) + 1;
+            $strengths[$vertex['id']] = 0;
+        }
+        foreach ($graph['edges'] as $edge) {
+            $strengths[$edge['from']] += $edge['weight'];
+            $strengths[$edge['to']] += $edge['weight'];
+        }
+        $maximumStrength = max($strengths);
+        if ($maximumStrength <= 0) {
+            $maximumStrength = 1;
+        }
+
+        $lines = ['*Vertices ' . count($vertices)];
+        foreach ($vertices as $vertex) {
+            $id = $vertex['id'];
+            $label = str_replace(['\\', '"'], ['\\\\', '\\"'], $vertex['nome']);
+            $size = number_format(1 + (9 * $strengths[$id] / $maximumStrength), 2, '.', '');
+            $lines[] = $vertexIds[$id] . ' "' . $label . '" ellipse'
+                . ' x_fact ' . $size . ' y_fact ' . $size;
+        }
+
+        $lines[] = '*Edges';
+        $edges = [];
+        foreach ($graph['edges'] as $edge) {
+            $from = $vertexIds[$edge['from']];
+            $to = $vertexIds[$edge['to']];
+            $edges[] = [
+                'from' => min($from, $to),
+                'to' => max($from, $to),
+                'weight' => $edge['weight'],
+            ];
+        }
+        usort($edges, static fn ($a, $b) => [$a['from'], $a['to']] <=> [$b['from'], $b['to']]);
+        foreach ($edges as $edge) {
+            $lines[] = $edge['from'] . ' '
+                . $edge['to'] . ' '
+                . $edge['weight'];
+        }
+
+        return implode("\r\n", $lines) . "\r\n";
+    }
+
+    private function couplingGraph(int $thinkerId): array
+    {
+        $thinker = $this->db->table($this->thinkerTable)
+            ->select('id, nome')->where('id', $thinkerId)->get()->getRowArray();
+        $vertices = [];
+        if ($thinker) {
+            $vertices[$thinkerId] = [
+                'id' => $thinkerId,
+                'nome' => (string) $thinker['nome'],
+            ];
+        }
+
+        $sourceArticles = $this->db->table('cited_pensador source')
+            ->select('source_article.ca_rdf')
+            ->join('cited_article source_article', 'source_article.ca_normalized = source.cited_normalize_id')
+            ->where('source.pensador_id', $thinkerId)
+            ->where('source_article.ca_rdf >', 0);
+
+        $rows = $this->db->table('cited_article ca')
+            ->select('ca.ca_rdf, ca.ca_normalized, cp1.pensador_id, t.nome')
+            ->join('cited_pensador cp1', 'cp1.cited_normalize_id = ca.ca_normalized')
+            ->join($this->thinkerTable . ' t', 'cp1.pensador_id = t.id')
+            ->where('ca.ca_normalized IS NOT NULL', null, false)
+            ->whereIn('ca.ca_rdf', $sourceArticles)
+            ->orderBy('ca.ca_rdf', 'ASC')->orderBy('cp1.pensador_id', 'ASC')
+            ->get()->getResultArray();
+
+        $authorsByCaRdf = [];
+        foreach ($rows as $row) {
+            $articleId = (int) $row['ca_rdf'];
+            $personId = (int) $row['pensador_id'];
+            $vertices[$personId] = [
+                'id' => $personId,
+                'nome' => (string) $row['nome'],
+            ];
+            $authorsByCaRdf[$articleId][$personId] = true;
+        }
+
+        $edges = [];
+        foreach ($authorsByCaRdf as $people) {
+            $people = array_keys($people);
+            sort($people, SORT_NUMERIC);
+            for ($left = 0, $count = count($people); $left < $count; $left++) {
+                for ($right = $left + 1; $right < $count; $right++) {
+                    $from = $people[$left];
+                    $to = $people[$right];
+                    $key = $from . ':' . $to;
+                    if (!isset($edges[$key])) {
+                        $edges[$key] = [
+                            'from' => $from,
+                            'to' => $to,
+                            'weight' => 0,
+                        ];
+                    }
+                    $edges[$key]['weight']++;
+                }
+            }
+        }
+
+        return [
+            'vertices' => $vertices,
+            'edges' => array_values($edges),
+        ];
+    }
+
+    public function couplingTimelineByThinker(int $thinkerId): array
+    {
+        $rows = $this->db->table('cited_pensador source')
+            ->select(
+                'other.pensador_id AS id, t.nome, t.nome_citacao, source_article.ca_rdf AS article_id, '
+                    . 'MIN(NULLIF(source_article.ca_year_origem, 0)) AS year',
+                false
+            )
+            ->join('cited_normalize source_work', 'source_work.id_ca = source.cited_normalize_id')
+            ->join('cited_article source_article', $this->citationMatch('source_article', 'source_work'), 'inner', false)
+            ->join('cited_article other_article', 'other_article.ca_rdf = source_article.ca_rdf')
+            ->join('cited_normalize other_work', $this->citationMatch('other_article', 'other_work'), 'inner', false)
+            ->join('cited_pensador other', 'other.cited_normalize_id = other_work.id_ca')
+            ->join($this->thinkerTable . ' t', 't.id = other.pensador_id')
+            ->where('source.pensador_id', $thinkerId)
+            ->where('source_article.ca_rdf >', 0)
+            ->where('other.pensador_id !=', $thinkerId)
+            ->groupBy('other.pensador_id, t.nome, t.nome_citacao, source_article.ca_rdf')
+            ->get()->getResultArray();
+
+        $metadata = [];
+        $articleIds = array_values(array_unique(array_column($rows, 'article_id')));
+        foreach (array_chunk($articleIds, 500) as $ids) {
+            $years = $this->db->table($this->datasetTable)
+                ->select('ID, MIN(NULLIF(YEAR, 0)) AS year', false)
+                ->whereIn('ID', $ids)->groupBy('ID')->get()->getResultArray();
+            foreach ($years as $record) {
+                $metadata[$record['ID']] = $record['year'];
+            }
+        }
+
+        $thinkers = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            if (!isset($thinkers[$id])) {
+                $thinkers[$id] = [
+                    'id' => $id,
+                    'nome' => $row['nome'],
+                    'nome_citacao' => $row['nome_citacao'],
+                    'total' => 0,
+                    'unknown_year' => 0,
+                    'years' => [],
+                ];
+            }
+            $year = (int) ($metadata[$row['article_id']] ?? $row['year']);
+            $thinkers[$id]['total']++;
+            if ($year < 1000 || $year > (int) date('Y') + 1) {
+                $thinkers[$id]['unknown_year']++;
+                continue;
+            }
+            $thinkers[$id]['years'][$year] = ($thinkers[$id]['years'][$year] ?? 0) + 1;
+        }
+
+        foreach ($thinkers as &$thinker) {
+            ksort($thinker['years']);
+            $points = [];
+            foreach ($thinker['years'] as $year => $total) {
+                $points[] = ['year' => (int) $year, 'total' => $total];
+            }
+            $thinker['years'] = $points;
+        }
+        unset($thinker);
+        $thinkers = array_values($thinkers);
+        usort($thinkers, static fn ($a, $b) => ($b['total'] <=> $a['total'])
+            ?: strcmp($a['nome'], $b['nome']) ?: ($a['id'] <=> $b['id']));
+        return $thinkers;
+    }
+
+    public function coauthorsByThinker(int $thinkerId): array
+    {
+        $rows = $this->db->table('cited_pensador cp1')
+            ->select('n1.id AS id1, n1.nome AS n1, n2.id AS id2, n2.nome AS n2', false)
+            ->join(
+                'cited_pensador cp2',
+                'cp1.cited_normalize_id = cp2.cited_normalize_id AND cp1.pensador_id <> cp2.pensador_id',
+                'inner',
+                false
+            )
+            ->join($this->thinkerTable . ' n1', 'cp1.pensador_id = n1.id')
+            ->join($this->thinkerTable . ' n2', 'cp2.pensador_id = n2.id')
+            ->groupStart()
+            ->where('n1.id', $thinkerId)
+            ->orWhere('n2.id', $thinkerId)
+            ->groupEnd()
+            ->get()->getResultArray();
+
+        $coauthors = [];
+        foreach ($rows as $row) {
+            if ((int) $row['id1'] === $thinkerId) {
+                $id = (int) $row['id2'];
+                $name = (string) $row['n2'];
+            } elseif ((int) $row['id2'] === $thinkerId) {
+                $id = (int) $row['id1'];
+                $name = (string) $row['n1'];
+            } else {
+                continue;
+            }
+            $coauthors[$id] = ['id' => $id, 'nome' => $name];
+        }
+
+        $coauthors = array_values($coauthors);
+        usort($coauthors, static fn ($a, $b) => strcmp($a['nome'], $b['nome']) ?: ($a['id'] <=> $b['id']));
+        return $coauthors;
+    }
+
     public function linkedWorksForGroup(array $thinkerIds): array
     {
         if (!$thinkerIds) {
@@ -239,7 +470,7 @@ class CitedPensador extends Model
             ) WHERE n.id_ca IN (' . $placeholders . ')', $chunk);
         }
     }
-    private function citationMatch(): string
+    private function citationMatch(string $articleAlias = 'a', string $normalizedAlias = 'n'): string
     {
         $doi = static function (string $field): string {
             $sql = 'LOWER(TRIM(' . $field . '))';
@@ -248,9 +479,10 @@ class CitedPensador extends Model
             }
             return 'TRIM(' . $sql . ')';
         };
-        $articleDoi = $doi('a.ca_doi');
-        $normalizedDoi = $doi('n.ca_doi');
-        return '(a.ca_normalized = n.id_ca OR ((a.ca_normalized IS NULL OR a.ca_normalized = 0) '
+        $articleDoi = $doi($articleAlias . '.ca_doi');
+        $normalizedDoi = $doi($normalizedAlias . '.ca_doi');
+        return '(' . $articleAlias . '.ca_normalized = ' . $normalizedAlias . '.id_ca OR (('
+            . $articleAlias . '.ca_normalized IS NULL OR ' . $articleAlias . '.ca_normalized = 0) '
             . "AND $normalizedDoi LIKE '10.%/%' AND $articleDoi = $normalizedDoi))";
     }
 
