@@ -100,7 +100,7 @@ function bt_submit($t = 'save')
     return ($sx);
 }
 
-function form($th)
+function form($th, ?array $fullWidthFields = null)
 {
     $table = $th->table;
     $sx = '';
@@ -156,6 +156,19 @@ function form($th)
                 $ok = 0;
             }
             /********************** TRATAMENTO DE CAMPO ASC */
+            if ($tp[$r] === 'nullable_int' && array_key_exists($fl[$r], $dt)) {
+                $value = is_string($dt[$fl[$r]]) ? trim($dt[$fl[$r]]) : false;
+                $integer = $value === '' ? null : filter_var($value, FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => -2147483648, 'max_range' => 2147483647],
+                ]);
+                if ($integer === false) {
+                    $ok = 0;
+                    $sx .= '<div class="alert alert-danger">Informe um inteiro válido em '.esc($fl[$r]).' ou deixe o campo em branco.</div>';
+                    $dt[$fl[$r]] = is_string($value) ? $value : '';
+                } else {
+                    $dt[$fl[$r]] = $integer;
+                }
+            }
             if (strtolower(substr($tp[$r], 0, 3)) == 'asc') {
                 $vlr = trim(get($fl[$r]));
                 $vlr = ascii($vlr);
@@ -205,6 +218,9 @@ function form($th)
     $sx .= form_open($url, $attr) . cr();
     $sx .= '<input type="hidden" name="form" value="' . $form_id . '">';
     $submit = false;
+    if ($fullWidthFields !== null) {
+        $sx .= '<div class="row g-3">';
+    }
 
     /* Formulario */
     for ($r = 0; $r < count($fl); $r++) {
@@ -230,7 +246,15 @@ function form($th)
         if (!isset($mandatory[$r])) {
             $mandatory[$r] = 0;
         }
-        $sx .= form_fields($typ, $fld, $vlr, $th, $mandatory[$r], $pre);
+        $fieldHtml = form_fields($typ, $fld, $vlr, $th, $mandatory[$r], $pre);
+        if ($fullWidthFields !== null && $typ !== 'hidden') {
+            $column = in_array($fld, $fullWidthFields, true) ? 'col-12' : 'col-12 col-md-6';
+            $fieldHtml = '<div class="' . $column . '">' . $fieldHtml . '</div>';
+        }
+        $sx .= $fieldHtml;
+    }
+    if ($fullWidthFields !== null) {
+        $sx .= '</div>';
     }
 
     /***************************************** BOTAO SUBMIT */
@@ -286,7 +310,7 @@ function form_fields($typ, $fld, $vlr, $th = array(), $obg = 0, $pre = '')
     /*********** Mandatory */
     $sub = 0;
     $mandatory = false;
-    $sx = '<tr>';
+    $sx = '';
     $typ = str_replace(array('*'), '', $typ);
     if (strpos($typ, ':') > 0) {
         $t = substr($typ, 0, strpos($typ, ':'));
@@ -330,6 +354,17 @@ function form_fields($typ, $fld, $vlr, $th = array(), $obg = 0, $pre = '')
     }
     /************************************* Formulários */
     switch ($t) {
+        case 'nullable_int':
+            $sx .= $td . '<label for="' . esc($fld, 'attr') . '">' . esc($fld) . '</label>';
+            $sx .= form_input($fld, (string)$vlr, [
+                'id' => $fld,
+                'class' => 'form-control',
+                'placeholder' => 'Deixe em branco para NULL',
+                'step' => '1',
+                'min' => '-2147483648',
+                'max' => '2147483647',
+            ], 'number') . $tdc;
+            break;
         case 'hr':
             $sx .= $td . ' &nbsp; ' . $tdc;
             break;
@@ -660,6 +695,5 @@ function form_fields($typ, $fld, $vlr, $th = array(), $obg = 0, $pre = '')
         default:
             $sx .= bsmessage('OPS - ' . $t, 1);
     }
-    $sx .= '</tr>';
     return ($sx);
 }

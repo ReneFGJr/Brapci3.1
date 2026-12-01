@@ -1,4 +1,0 @@
-Tools Api Auth Filter (Tests\Unit\Ai\ToolsApiAuthFilter)
- [x] Get requires test flag
- [x] Get with test flag rejects api key from query string
-

@@ -34,9 +34,9 @@ class Issues extends Model
 
         'is_works',
         'is_source_issue',
-        'xx_is_issue',
         'is_oai_update',
         'is_oai_token',
+        'is_source_issue_use',
     ];
 
     protected $typeFields    = [
@@ -46,8 +46,8 @@ class Issues extends Model
         'string',
         'string', 'string', 'text',
         'string', 'hidden', 'string',
-        'hidden', 'string*', 'hidden',
-        'hidden', 'hidden'
+        'string*', 'hidden',
+        'nullable_int'
     ];
 
     // Dates
@@ -842,7 +842,24 @@ class Issues extends Model
     {
         $this->id = $id;
         $this->path = URL . '/' . COLLECTION . '/issue/';
-        if ($id > 0) {
+        if (COLLECTION === 'admin') {
+            $this->path = site_url('admin/issue');
+            $issue = $id > 0 ? $this->find($id) : null;
+            $sourceId = (int)($issue['is_source'] ?? get('is_source'));
+            $this->path_back = $this->path . ($sourceId > 0 ? '?source=' . $sourceId : '');
+            $title = $id > 0 ? 'Editar fascículo' : 'Novo fascículo';
+            $identifier = $id > 0 ? '<p class="text-secondary mb-0">Fascículo #' . (int)$id . '</p>' : '';
+            return '<div class="container py-4"><div class="row justify-content-center">'
+                . '<div class="col-12 col-lg-10 col-xl-8">'
+                . '<div class="mb-4"><a class="small text-decoration-none" href="' . esc($this->path_back, 'attr') . '">← Voltar aos fascículos</a>'
+                . '<h1 class="h3 mt-2 mb-1">' . $title . '</h1>' . $identifier . '</div>'
+                . '<div class="issue-edit-form">' . form($this, ['is_source', 'is_thema']) . '</div>'
+                . '</div></div></div>'
+                . '<style>.issue-edit-form :is(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]), select, textarea) {'
+                . 'width:100%; min-height:2.375rem; padding:.375rem .75rem; font-size:1rem; }'
+                . '.issue-edit-form :is(label, .form-group) {max-width:100%;}'
+                . '.issue-edit-form label {margin-bottom:.25rem; font-weight:600;}</style>';
+        } elseif ($id > 0) {
             $this->path_back = URL . '/' . COLLECTION . '/issue/?id=' . $id;
         } else {
             $this->path_back = URL . '/' . COLLECTION . '/source/' . get("is_source");

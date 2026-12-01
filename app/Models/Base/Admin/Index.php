@@ -478,41 +478,193 @@ class Index extends Model
     function issue($d1,$d2,$d3)
         {
             $ISSUE = new \App\Models\Base\Issues();
-            $RDF = new \App\Models\Rdf\RDF();
-            $sx = h('ISSUE');
-
-            $sx = bs(bsc($sx,12));
             switch($d1)
                 {
+                    case 'edit':
+                        if ((int)$d2 === 0 && (int)get('source') > 0) {
+                            $_POST['is_source'] = (int)get('source');
+                        }
+                        return $ISSUE->edit((int)$d2);
+
+                    case 'works':
+                        return $this->issueWorksPage($ISSUE, (int)$d2);
+
                     case 'check':
-                        $sa = bsc(h(lang('brapci.check'),3),12);
+                        $sa = bsc($this->issueHeader('Verificar classes dos fascículos'),12);
                         $sa .= $ISSUE->check_issues();
-                        $sx .= bs($sa);
+                        return bs($sa);
                     break;
 
                     case 'check2':
-                        $sa = bsc(h(lang('brapci.check_year'), 3), 12);
+                        $sa = bsc($this->issueHeader('Verificar anos dos fascículos'), 12);
                         $sa .= $ISSUE->check_issues_year();
-                        $sx .= bs($sa);
+                        return bs($sa);
                         break;
 
                     case 'check3':
-                        $sa = bsc(h(lang('brapci.check_issue_type_proceedings'), 3), 12);
+                        $sa = bsc($this->issueHeader('Verificar tipos de eventos'), 12);
                         $sa .= $ISSUE->check_issues_type();
-                        $sx .= bs($sa);
+                        return bs($sa);
                         break;
 
                     default:
-                        $menu['#Check'] = '#';
-                        $menu[PATH.'admin/issue/check'] = 'Check ISSUE (Classes)';
-                        $menu[PATH . 'admin/issue/check2'] = 'Check ISSUE (Year)';
-                        $menu[PATH . 'admin/issue/check3'] = 'Check ISSUE (Processings)';
-                        $menu[PATH . 'admin/issue/check4'] = 'Check ISSUE (Journal/Proceedings)';
-                        $sx .= bs(bsc(menu($menu),12));
+                        return $this->issueDashboard($ISSUE);
                         break;
                 }
+        }
+
+    private function issueHeader($title)
+        {
+            $sx = '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">';
+            $sx .= '<div><div class="text-uppercase small text-secondary fw-semibold">Administração</div>';
+            $sx .= '<h2 class="mb-0">'.htmlspecialchars($title, ENT_QUOTES, 'UTF-8').'</h2></div>';
+            $sx .= '<a class="btn btn-outline-secondary" href="'.PATH.'admin/issue">'.bsicone('arrow-left').' Voltar</a>';
+            $sx .= '</div>';
             return $sx;
         }
+
+    private function issueDashboard($ISSUE)
+        {
+            $Sources = new \App\Models\Base\Sources();
+            $sourceId = (int)get('source');
+            $sources = $Sources
+                ->select('id_jnl, jnl_name, jnl_name_abrev, jnl_collection, jnl_issn, jnl_eissn, jnl_active')
+                ->whereIn('jnl_collection', ['JA', 'JE', 'EV'])
+                ->orderBy('jnl_collection', 'ASC')
+                ->orderBy('jnl_name', 'ASC')
+                ->findAll();
+
+            $selected = null;
+            foreach ($sources as $source) {
+                if ((int)$source['id_jnl'] === $sourceId) {
+                    $selected = $source;
+                    break;
+                }
+            }
+
+            $sx = '<div class="container py-4">';
+            $sx .= '<div class="row g-4 align-items-stretch mb-4">';
+            $sx .= '<div class="col-lg-8"><div class="card border-0 shadow-sm h-100"><div class="card-body p-4">';
+            $sx .= '<div class="text-uppercase small text-primary fw-semibold mb-1">Gestão do acervo</div>';
+            $sx .= '<h1 class="h3 mb-2">Fascículos de periódicos e eventos</h1>';
+            $sx .= '<p class="text-secondary mb-4">Selecione uma fonte para consultar, criar ou editar seus fascículos.</p>';
+            $sx .= '<form method="get" action="'.PATH.'admin/issue">';
+            $sx .= '<label for="issue-source" class="form-label fw-semibold">Periódico / evento</label>';
+            $sx .= '<div class="input-group input-group-lg"><span class="input-group-text">'.bsicone('search').'</span>';
+            $sx .= '<select class="form-select" id="issue-source" name="source" required onchange="this.form.submit()">';
+            $sx .= '<option value="">Selecione uma fonte...</option>';
+            $groups = ['JA' => 'Periódicos brasileiros', 'JE' => 'Periódicos estrangeiros', 'EV' => 'Eventos'];
+            foreach ($groups as $code => $label) {
+                $sx .= '<optgroup label="'.$label.'">';
+                foreach ($sources as $source) {
+                    if ($source['jnl_collection'] !== $code) continue;
+                    $name = trim($source['jnl_name_abrev'].' — '.$source['jnl_name'], ' —');
+                    $sel = (int)$source['id_jnl'] === $sourceId ? ' selected' : '';
+                    $sx .= '<option value="'.(int)$source['id_jnl'].'"'.$sel.'>'.htmlspecialchars($name, ENT_QUOTES, 'UTF-8').'</option>';
+                }
+                $sx .= '</optgroup>';
+            }
+            $sx .= '</select><button class="btn btn-primary" type="submit">Abrir</button></div></form>';
+            $sx .= '</div></div></div>';
+
+            $sx .= '<div class="col-lg-4"><div class="card border-0 bg-light h-100"><div class="card-body p-4">';
+            $sx .= '<h2 class="h6 text-uppercase text-secondary">Ferramentas de consistência</h2>';
+            $sx .= '<div class="d-grid gap-2 mt-3">';
+            $sx .= '<a class="btn btn-outline-secondary text-start" href="'.PATH.'admin/issue/check">Verificar classes</a>';
+            $sx .= '<a class="btn btn-outline-secondary text-start" href="'.PATH.'admin/issue/check2">Verificar anos</a>';
+            $sx .= '<a class="btn btn-outline-secondary text-start" href="'.PATH.'admin/issue/check3">Verificar tipos de eventos</a>';
+            $sx .= '</div></div></div></div></div>';
+
+            if ($sourceId > 0 && $selected === null) {
+                $sx .= '<div class="alert alert-warning">O periódico ou evento selecionado não foi encontrado.</div>';
+            }
+
+            if ($selected !== null) {
+                $issues = $ISSUE->where('is_source', $sourceId)
+                    ->orderBy('is_year', 'DESC')->orderBy('is_vol', 'DESC')->orderBy('is_nr', 'DESC')->findAll();
+                $type = $selected['jnl_collection'] === 'EV' ? 'Evento' : 'Periódico';
+                $identifier = trim((string)($selected['jnl_issn'] ?: $selected['jnl_eissn']));
+                $sx .= '<div class="card border-0 shadow-sm"><div class="card-header bg-white p-4 border-bottom">';
+                $sx .= '<div class="d-flex flex-wrap justify-content-between align-items-start gap-3"><div>';
+                $sx .= '<span class="badge bg-primary-subtle text-primary mb-2">'.$type.'</span>';
+                $sx .= '<h2 class="h4 mb-1">'.htmlspecialchars($selected['jnl_name'], ENT_QUOTES, 'UTF-8').'</h2>';
+                $sx .= '<div class="text-secondary">'.htmlspecialchars($selected['jnl_name_abrev'], ENT_QUOTES, 'UTF-8');
+                if ($identifier !== '') $sx .= ' · ISSN '.htmlspecialchars($identifier, ENT_QUOTES, 'UTF-8');
+                $sx .= ' · '.count($issues).' fascículo(s)</div></div>';
+                $sx .= '<a class="btn btn-primary" href="'.PATH.'admin/issue/edit/0?source='.$sourceId.'">'.bsicone('plus').' Novo fascículo</a>';
+                $sx .= '</div></div><div class="card-body p-0">';
+
+                if (count($issues) === 0) {
+                    $sx .= '<div class="text-center text-secondary p-5"><div class="h5">Nenhum fascículo cadastrado</div><p class="mb-0">Use “Novo fascículo” para criar o primeiro item.</p></div>';
+                } else {
+                    $sx .= '<div class="table-responsive"><table class="table table-hover align-middle mb-0">';
+                    $sx .= '<thead class="table-light"><tr><th class="ps-4">Ano</th><th>Volume</th><th>Número</th><th>Local / tema</th><th>Trabalhos</th><th>Status</th><th scope="col">is_source_issue</th><th scope="col">is_source_issue_use</th><th class="text-end pe-4">Ações</th></tr></thead><tbody>';
+                    foreach ($issues as $issue) {
+                        $detail = trim((string)$issue['is_place']);
+                        if (trim((string)$issue['is_thema']) !== '') $detail .= ($detail !== '' ? ' · ' : '').$issue['is_thema'];
+                        $status = (int)$issue['is_visible'] === 1 ? '<span class="badge bg-success-subtle text-success">Visível</span>' : '<span class="badge bg-secondary-subtle text-secondary">Oculto</span>';
+                        if (isset($issue['is_source_issue_use'])) {
+                            $status = '<span class="badge" style="background-color:#ffe4c7;color:#8b3a00">Agrupado</span>';
+                        }
+                        $sx .= '<tr><td class="ps-4 fw-semibold">'.htmlspecialchars($issue['is_year'], ENT_QUOTES, 'UTF-8').'</td>';
+                        $sx .= '<td>'.htmlspecialchars($issue['is_vol'], ENT_QUOTES, 'UTF-8').'</td><td>'.htmlspecialchars($issue['is_nr'], ENT_QUOTES, 'UTF-8').'</td>';
+                        $sx .= '<td>'.htmlspecialchars($detail, ENT_QUOTES, 'UTF-8').'</td><td>'.(int)$issue['is_works'].'</td><td>'.$status.'</td>';
+                        $sx .= '<td>'.esc((string)$issue['is_source_issue']).'</td>';
+                        $sx .= '<td>'.esc((string)($issue['is_source_issue_use'] ?? 'NULL')).'</td>';
+                        $issueId = (int)$issue['id_is'];
+                        $sx .= '<td class="text-end pe-4"><div class="d-inline-flex flex-nowrap gap-2">';
+                        $sx .= '<a class="btn btn-sm btn-outline-secondary" title="Ver trabalhos" aria-label="Ver trabalhos" href="'.esc(site_url('admin/issue/works/'.$issueId), 'attr').'">'.bsicone('list').'</a>';
+                        $sx .= '<a class="btn btn-sm btn-outline-primary" title="Editar fascículo" aria-label="Editar fascículo" href="'.PATH.'admin/issue/edit/'.$issueId.'">'.bsicone('edit').'</a></div></td></tr>';
+                    }
+                    $sx .= '</tbody></table></div>';
+                }
+                $sx .= '</div></div>';
+            }
+            $sx .= '</div>';
+            return $sx;
+        }
+
+    private function issueWorksPage(\App\Models\Base\Issues $issues, int $id): string
+    {
+        $issue = $id > 0 ? $issues->find($id) : null;
+        $back = site_url('admin/issue');
+        if ($issue !== null) {
+            $back .= '?source=' . (int)$issue['is_source'];
+        }
+
+        $html = '<div class="container py-4"><a href="' . esc($back, 'attr') . '">← Voltar aos fascículos</a>';
+        $html .= '<h1 class="h3 mt-3 mb-3">Trabalhos do fascículo</h1>';
+        if ($issue === null) {
+            return $html . '<p>Fascículo não encontrado.</p></div>';
+        }
+
+        $source = (new \App\Models\Base\Sources())->find((int)$issue['is_source']);
+        $html .= '<p class="text-secondary">' . esc($source['jnl_name'] ?? '') . ' · Fascículo #' . $id . '</p>';
+        $rdfId = (int)$issue['is_source_issue'];
+        if ($rdfId <= 0) {
+            return $html . '<p>Este fascículo ainda não tem identificador RDF.</p></div>';
+        }
+
+        $works = (new \App\Models\Base\IssuesWorks())
+            ->select("siw_work_rdf AS ID, COALESCE(NULLIF(TRIM(siw_title), ''), dataset.TITLE) AS TITLE", false)
+            ->join('brapci_elastic.dataset', 'dataset.ID = siw_work_rdf', 'left')
+            ->where('siw_issue', $rdfId)
+            ->orderBy('id_siw', 'ASC')
+            ->findAll();
+        if ($works === []) {
+            return $html . '<p>Nenhum trabalho vinculado a este fascículo.</p></div>';
+        }
+
+        $html .= '<ul class="list-group">';
+        foreach ($works as $work) {
+            $workId = (int)$work['ID'];
+            $title = trim((string)($work['TITLE'] ?? ''));
+            $url = site_url('admin/v/' . $workId);
+            $html .= '<li class="list-group-item"><a href="' . esc($url, 'attr') . '">'
+                . esc($title !== '' ? $title : 'Trabalho #' . $workId) . '</a></li>';
+        }
+        return $html . '</ul></div>';
+    }
 
     function reports()
         {

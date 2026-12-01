@@ -1,7 +1,2 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites>
-  <testsuite name="Tests\Unit\Ai\ToolsApiAuthFilterTest" file="D:\Projeto\Brapci3.1\tests\unit\Ai\ToolsApiAuthFilterTest.php" tests="2" assertions="5" errors="0" failures="0" skipped="0" time="0.035378">
-    <testcase name="testGetRequiresTestFlag" file="D:\Projeto\Brapci3.1\tests\unit\Ai\ToolsApiAuthFilterTest.php" line="17" class="Tests\Unit\Ai\ToolsApiAuthFilterTest" classname="Tests.Unit.Ai.ToolsApiAuthFilterTest" assertions="2" time="0.032668"/>
-    <testcase name="testGetWithTestFlagRejectsApiKeyFromQueryString" file="D:\Projeto\Brapci3.1\tests\unit\Ai\ToolsApiAuthFilterTest.php" line="29" class="Tests\Unit\Ai\ToolsApiAuthFilterTest" classname="Tests.Unit.Ai.ToolsApiAuthFilterTest" assertions="3" time="0.002710"/>
-  </testsuite>
-</testsuites>
+<testsuites/>
