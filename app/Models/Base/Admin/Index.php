@@ -581,6 +581,7 @@ class Index extends Model
 
             if ($selected !== null) {
                 $issues = $ISSUE->where('is_source', $sourceId)
+                    ->orderBy('is_source_issue_use IS NOT NULL', 'ASC', false)
                     ->orderBy('is_year', 'DESC')->orderBy('is_vol', 'DESC')->orderBy('is_nr', 'DESC')->findAll();
                 $type = $selected['jnl_collection'] === 'EV' ? 'Evento' : 'Periódico';
                 $identifier = trim((string)($selected['jnl_issn'] ?: $selected['jnl_eissn']));
