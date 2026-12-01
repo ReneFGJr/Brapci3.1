@@ -120,6 +120,9 @@ class IssuesWorks extends Model
                 throw new \DomainException('A transferência ficou incompleta. Nenhum vínculo foi alterado.');
             }
 
+            $db->table('brapci_rdf.rdf_data')->where('d_r1', $origin)->update(['d_r1' => $target]);
+            $updatedRdf = $db->affectedRows();
+
             $totals = [];
             foreach ([$origin => $source, $target => $destination] as $rdfId => $issue) {
                 $totals[$rdfId] = $db->table('source_issue_work')->where('siw_issue', $rdfId)->countAllResults();
@@ -128,7 +131,12 @@ class IssuesWorks extends Model
             if (!$db->transStatus() || !$db->transCommit()) {
                 throw new \RuntimeException('Não foi possível confirmar a transferência.');
             }
-            return ['moved' => count($sourceLinks), 'origin' => $totals[$origin], 'target' => $totals[$target]];
+            return [
+                'moved' => count($sourceLinks),
+                'origin' => $totals[$origin],
+                'target' => $totals[$target],
+                'rdf_updated' => $updatedRdf,
+            ];
         } catch (\Throwable $e) {
             $db->transRollback();
             throw $e;
