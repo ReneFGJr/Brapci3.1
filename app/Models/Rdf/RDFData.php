@@ -373,7 +373,7 @@ class RDFData extends Model
 	{
 		$sql = "select ";
 		$sql .= " DISTINCT
-    		rdf_name.id_n, rdf_name.n_name, rdf_name.n_lang,
+			rdf_literal.id_n, rdf_literal.n_name, rdf_literal.n_lang,
 			rdf_class.c_class, rdf_class.c_prefix, rdf_class.c_type,
 			rdf_prefix.prefix_ref, rdf_prefix.prefix_url,
     		rdf_data.*,
@@ -382,12 +382,12 @@ class RDFData extends Model
 			n2.n_lang as n_lang2
 			";
 		$sql .= "from " . PREFIX . "rdf_data ";
-		$sql .= "left join " . PREFIX . "rdf_name ON d_literal = rdf_name.id_n ";
+		$sql .= "left join " . PREFIX . "rdf_literal ON d_literal = rdf_literal.id_n ";
 		$sql .= "left join " . PREFIX . "rdf_class ON rdf_data.d_p = rdf_class.id_c ";
 		$sql .= "left join " . PREFIX . "rdf_prefix ON rdf_class.c_prefix = rdf_prefix.id_prefix ";
 
 		$sql .= "left join " . PREFIX . "rdf_concept as rc2 ON rdf_data.d_r2 = rc2.id_cc ";
-		$sql .= "left join " . PREFIX . "rdf_name as n2 ON n2.id_n = rc2.cc_pref_term ";
+		$sql .= "left join " . PREFIX . "rdf_literal as n2 ON n2.id_n = rc2.cc_pref_term ";
 
 
 		$sql .= "where (d_r1 = $id) OR (d_r2 = $id)";

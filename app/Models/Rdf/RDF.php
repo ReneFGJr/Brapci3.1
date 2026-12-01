@@ -1028,7 +1028,7 @@ class RDF extends Model
 		$class = $RDFClass->Class($class_name);
 		$rlt = $RDFConcept
 			->select('id_cc, n_name, cc_use, id_n')
-			->join('rdf_name', 'cc_pref_term = rdf_name.id_n', 'LEFT')
+			->join('rdf_literal', 'cc_pref_term = rdf_literal.id_n', 'LEFT')
 			->where('cc_class', $class)
 			->where('cc_library', LIBRARY)
 			->orderBy('n_name')

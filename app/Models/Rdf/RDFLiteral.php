@@ -7,7 +7,7 @@ use CodeIgniter\Model;
 class RDFLiteral extends Model
 {
 	var $DBGroup              = 'rdf';
-	var $table                = PREFIX . 'rdf_name';
+	var $table                = PREFIX . 'rdf_literal';
 	protected $primaryKey           = 'id_n';
 	protected $useAutoIncrement     = true;
 	protected $insertID             = 0;

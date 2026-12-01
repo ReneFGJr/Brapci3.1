@@ -59,7 +59,7 @@ class RDFConcept extends Model
 
 			$cp = 'id_cc, n_name, cc_use';
 			$sql = "select $cp from ".$this->table." ";
-			$sql .= "left join rdf_name ON cc_pref_term = rdf_name.id_n";
+			$sql .= "left join rdf_literal ON cc_pref_term = rdf_literal.id_n";
 			$sql .= " where (cc_class = ".$class.') ';
 			$sql .= " and (n_name like '".substr($t,0,1)."%') ";
 			$sql .= " and (n_name like '%".$t."%') ";
@@ -109,7 +109,7 @@ class RDFConcept extends Model
 
 			$cp = 'id_cc, n_name, cc_use';
 			$sql = "select $cp from ".$this->table." ";
-			$sql .= "left join rdf_name ON cc_pref_term = rdf_name.id_n";
+			$sql .= "left join rdf_literal ON cc_pref_term = rdf_literal.id_n";
 			$sql .= " where (cc_class = ".$class.') ';
 			$sql .= " and (n_name = '".$t."') ";
 			$sql .= " order by n_name";
@@ -145,11 +145,11 @@ class RDFConcept extends Model
 		{
 
 		$this->select('rdf_class.c_class, rdf_class.id_c, rdf_class.c_type, rdf_class.c_url, rdf_class.c_equivalent');
-		$this->select('rdf_name.n_name, rdf_name.n_lang, rdf_name.id_n');
+		$this->select('rdf_literal.n_name, rdf_literal.n_lang, rdf_literal.id_n');
 		$this->select('rdf_prefix.prefix_ref, rdf_prefix.prefix_url');
 		$this->select('rdf_concept.*');
 
-			$this->join(PREFIX.'rdf_name', 'cc_pref_term = rdf_name.id_n', 'LEFT');
+			$this->join(PREFIX.'rdf_literal', 'cc_pref_term = rdf_literal.id_n', 'LEFT');
 			$this->join(PREFIX.'rdf_class', 'rdf_concept.cc_class = rdf_class.id_c', 'LEFT');
 			$this->join(PREFIX.'rdf_prefix', 'rdf_class.c_prefix = rdf_prefix.id_prefix', 'LEFT');
 
