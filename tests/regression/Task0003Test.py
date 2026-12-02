@@ -10,6 +10,8 @@ from rich.console import Console
 
 
 ROOT = Path(__file__).resolve().parents[2]
+CURADOR_DIR = ROOT / "bots" / "CURADOR"
+sys.path.insert(0, str(CURADOR_DIR))
 SPEC = importlib.util.spec_from_file_location(
     "task_0003",
     ROOT / "bots" / "CURADOR" / "tasks" / "task_0003.py",
@@ -61,11 +63,14 @@ class Task0003Test(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "work.md"
             path.write_text("# Original\n", encoding="utf-8")
+            teclas = [
+                "down", "down", "enter",
+                "down", "down", "down", "enter",
+                "down", "down", "enter",
+            ]
             with patch.object(task, "_mostrar_painel"), patch.object(
-                task.console,
-                "input",
-                side_effect=["e", "1", "# Atualizado", "s", "q"],
-            ):
+                task, "ler_tecla", side_effect=teclas
+            ), patch.object(task.console, "input", side_effect=["1", "# Atualizado"]):
                 task._editar(path, "# Original\n", modo="edit")
             self.assertEqual(path.read_text(encoding="utf-8"), "# Atualizado\n")
 
@@ -74,29 +79,28 @@ class Task0003Test(unittest.TestCase):
         with patch.object(task, "console", Console(file=output, width=100)):
             task._mostrar_painel(
                 Path("work_00482494#00000.md"),
-                ["# Titulo do trabalho"] + [f"linha {numero}" for numero in range(1, 15)],
+                ["# Titulo do trabalho"] + [f"linha {numero}" for numero in range(1, 25)],
                 0,
                 "Edição",
+                task._opcoes_menu(editando=True),
+                2,
             )
         rendered = output.getvalue()
         self.assertIn("Titulo do trabalho", rendered)
         self.assertIn("Editar linha", rendered)
         self.assertIn("Salvar", rendered)
+        self.assertIn("Escolha:", rendered)
         panel_line = next(line for line in rendered.splitlines() if "Markdown" in line and "Work" in line)
         self.assertLess(panel_line.index("Work"), panel_line.index("Markdown"))
-        self.assertIn("12 │ linha 11", rendered)
-        self.assertNotIn("13 │ linha 12", rendered)
-        self.assertLessEqual(len(rendered.splitlines()), 20)
+        self.assertIn("20 │ linha 19", rendered)
+        self.assertNotIn("21 │ linha 20", rendered)
+        self.assertLessEqual(len(rendered.splitlines()), 28)
 
     def test_work_commands_route_to_task_0003(self):
-        sys.path.insert(0, str(ROOT / "bots" / "CURADOR"))
-        try:
-            from chat.router import localizar
+        from chat.router import localizar
 
-            self.assertEqual(localizar("work edit 482494"), 3)
-            self.assertEqual(localizar("work"), 3)
-        finally:
-            sys.path.remove(str(ROOT / "bots" / "CURADOR"))
+        self.assertEqual(localizar("work edit 482494"), 3)
+        self.assertEqual(localizar("work"), 3)
 
     def test_saves_utf8_markdown_and_preserves_final_newline(self):
         path = ROOT / "tests" / "regression" / "task_0003_tmp.md"

@@ -10,9 +10,11 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from tasks.task_0002 import ler_tecla
+
 
 console = Console()
-PAGE_LINES = 12
+PAGE_LINES = 20
 LAST_WORK_ID = None
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -84,7 +86,26 @@ def _obter_id(parametros, silent):
     return identifier
 
 
-def _mostrar_painel(path, linhas, pagina, modo):
+def _opcoes_menu(editando):
+    opcoes = [
+        ("Próxima página", "next"),
+        ("Página anterior", "previous"),
+    ]
+    if editando:
+        opcoes.extend([
+            ("Editar linha", "edit_line"),
+            ("Inserir linha", "insert_line"),
+            ("Excluir linha", "delete_line"),
+            ("Salvar alterações", "save"),
+            ("Voltar à visualização", "view"),
+        ])
+    else:
+        opcoes.append(("Editar Markdown", "edit"))
+    opcoes.append(("Sair", "quit"))
+    return opcoes
+
+
+def _mostrar_painel(path, linhas, pagina, modo, opcoes, selecionado):
     inicio = pagina * PAGE_LINES
     fim = min(inicio + PAGE_LINES, len(linhas))
     texto = Text(no_wrap=True, overflow="ellipsis")
@@ -100,21 +121,14 @@ def _mostrar_painel(path, linhas, pagina, modo):
         border_style="cyan",
     )
 
-    opcoes = Table(show_header=False, box=None, padding=(0, 1), expand=True)
-    opcoes.add_column("Comando", style="bold cyan", width=5)
-    opcoes.add_column("Ação")
-    opcoes.add_row("n", "Próxima página")
-    opcoes.add_row("p", "Página anterior")
-    if modo == "Edição":
-        opcoes.add_row("e", "Editar linha")
-        opcoes.add_row("i", "Inserir linha")
-        opcoes.add_row("d", "Excluir linha")
-        opcoes.add_row("s", "Salvar alterações")
-        opcoes.add_row("v", "Voltar à visualização")
-    else:
-        opcoes.add_row("e", "Editar Markdown")
-    opcoes.add_row("q", "Sair")
-    menu = Panel(opcoes, title=f"Work • {modo}", border_style="green")
+    tabela_menu = Table(show_header=False, box=None, padding=(0, 1), expand=True)
+    tabela_menu.add_column("Cursor", style="bold cyan", justify="center", width=2)
+    tabela_menu.add_column("Opção")
+    for indice, (rotulo, _) in enumerate(opcoes):
+        cursor = "❯" if indice == selecionado else " "
+        estilo = "bold reverse" if indice == selecionado else None
+        tabela_menu.add_row(cursor, rotulo, style=estilo)
+    menu = Panel(tabela_menu, title=f"Work • {modo}", border_style="green")
 
     layout = Table.grid(expand=True, padding=(0, 0))
     layout.add_column(ratio=1)
@@ -122,6 +136,7 @@ def _mostrar_painel(path, linhas, pagina, modo):
     layout.add_row(menu, documento)
     console.clear()
     console.print(layout)
+    console.print("[dim]Escolha: ↑/↓ mover • Enter selecionar • Esc sair[/dim]")
 
 
 def _solicitar_linha(rotulo, minimo, maximo):
@@ -145,52 +160,67 @@ def _editar(path, conteudo, modo="view"):
     pagina = 0
     alterado = False
     editando = modo == "edit"
+    selecionado = 0
 
     while True:
         total_paginas = max(1, (len(linhas) + PAGE_LINES - 1) // PAGE_LINES)
         pagina = min(pagina, total_paginas - 1)
-        _mostrar_painel(path, linhas, pagina, "Edição" if editando else "Visualização")
-        escolha = console.input("Escolha: ").strip().lower()
+        opcoes = _opcoes_menu(editando)
+        selecionado = min(selecionado, len(opcoes) - 1)
+        _mostrar_painel(
+            path,
+            linhas,
+            pagina,
+            "Edição" if editando else "Visualização",
+            opcoes,
+            selecionado,
+        )
+        tecla = ler_tecla()
 
-        if escolha == "n":
+        if tecla == "up":
+            selecionado = (selecionado - 1) % len(opcoes)
+            continue
+        if tecla == "down":
+            selecionado = (selecionado + 1) % len(opcoes)
+            continue
+        if tecla == "back":
+            escolha = "quit"
+        elif tecla == "enter":
+            escolha = opcoes[selecionado][1]
+        else:
+            continue
+
+        if escolha == "next":
             pagina = min(pagina + 1, total_paginas - 1)
-        elif escolha == "p":
+        elif escolha == "previous":
             pagina = max(pagina - 1, 0)
-        elif escolha == "e":
-            if not editando:
-                editando = True
-                continue
+        elif escolha == "edit":
+            editando = True
+            selecionado = 0
+        elif escolha == "edit_line":
             numero = _solicitar_linha("Linha para editar", 1, len(linhas))
             novo_texto = console.input("Novo conteúdo (\\q cancela): ")
             if novo_texto != r"\q":
                 linhas[numero - 1] = novo_texto
                 alterado = True
-        elif escolha == "v" and editando:
+        elif escolha == "view":
             editando = False
-        elif escolha == "i":
-            if not editando:
-                console.print("[yellow]Entre no modo de edição para alterar o Markdown.[/yellow]")
-                continue
+            selecionado = 0
+        elif escolha == "insert_line":
             numero = _solicitar_linha("Inserir antes da linha", 1, len(linhas) + 1)
             linhas.insert(numero - 1, console.input("Conteúdo da nova linha: "))
             alterado = True
-        elif escolha == "d":
-            if not editando:
-                console.print("[yellow]Entre no modo de edição para alterar o Markdown.[/yellow]")
-                continue
+        elif escolha == "delete_line":
             numero = _solicitar_linha("Linha para excluir", 1, len(linhas))
             del linhas[numero - 1]
             if not linhas:
                 linhas.append("")
             alterado = True
-        elif escolha == "s":
-            if not editando:
-                console.print("[yellow]Entre no modo de edição para salvar alterações.[/yellow]")
-                continue
+        elif escolha == "save":
             salvar_markdown(path, linhas, newline_final)
             alterado = False
             console.print(f"[green]Markdown salvo: {path}[/green]")
-        elif escolha == "q":
+        elif escolha == "quit":
             if alterado:
                 confirmar = console.input(
                     "Há alterações não salvas. Salvar antes de sair? [s/N]: "
