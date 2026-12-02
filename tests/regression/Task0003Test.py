@@ -1,10 +1,12 @@
 """Executar: python tests/regression/Task0003Test.py."""
 import importlib.util
+import io
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from rich.console import Console
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +68,24 @@ class Task0003Test(unittest.TestCase):
             ):
                 task._editar(path, "# Original\n", modo="edit")
             self.assertEqual(path.read_text(encoding="utf-8"), "# Atualizado\n")
+
+    def test_editor_renders_markdown_and_submenu_side_by_side(self):
+        output = io.StringIO()
+        with patch.object(task, "console", Console(file=output, width=100)):
+            task._mostrar_painel(
+                Path("work_00482494#00000.md"),
+                ["# Titulo do trabalho"] + [f"linha {numero}" for numero in range(1, 15)],
+                0,
+                "Edição",
+            )
+        rendered = output.getvalue()
+        self.assertIn("Titulo do trabalho", rendered)
+        self.assertIn("Editar linha", rendered)
+        self.assertIn("Salvar", rendered)
+        panel_line = next(line for line in rendered.splitlines() if "Markdown" in line and "Work" in line)
+        self.assertLess(panel_line.index("Work"), panel_line.index("Markdown"))
+        self.assertIn("12 │ linha 11", rendered)
+        self.assertNotIn("13 │ linha 12", rendered)
 
     def test_work_commands_route_to_task_0003(self):
         sys.path.insert(0, str(ROOT / "bots" / "CURADOR"))

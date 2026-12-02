@@ -13,7 +13,7 @@ from rich.text import Text
 
 
 console = Console()
-PAGE_LINES = 22
+PAGE_LINES = 12
 LAST_WORK_ID = None
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -119,11 +119,11 @@ def _mostrar_painel(path, linhas, pagina, modo):
 
     layout = Layout()
     layout.split_row(
-        Layout(name="markdown", ratio=3),
         Layout(name="menu", ratio=1),
+        Layout(name="markdown", ratio=3),
     )
-    layout["markdown"].update(documento)
     layout["menu"].update(menu)
+    layout["markdown"].update(documento)
     console.clear()
     console.print(layout)
 
