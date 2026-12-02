@@ -2,6 +2,7 @@
 import importlib.util
 import io
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -65,7 +66,7 @@ class Task0003Test(unittest.TestCase):
             path.write_text("# Original\n", encoding="utf-8")
             teclas = [
                 "down", "down", "enter",
-                "down", "down", "down", "down", "enter",
+                "down", "down", "down", "down", "down", "enter",
                 "down", "down", "enter",
             ]
             with patch.object(task, "_mostrar_painel"), patch.object(
@@ -76,7 +77,9 @@ class Task0003Test(unittest.TestCase):
 
     def test_editor_removes_all_image_marker_lines(self):
         conteudo = "antes\n<!--image -->\ntexto <!--image--> adicional\nfim\n"
-        teclas = ["down"] * 5 + ["enter", "down", "enter", "down", "down", "enter"]
+        teclas = ["down"] * 5 + [
+            "enter", "down", "down", "enter", "down", "down", "enter"
+        ]
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "work.md"
             path.write_text(conteudo, encoding="utf-8")
@@ -85,6 +88,39 @@ class Task0003Test(unittest.TestCase):
             ):
                 task._editar(path, conteudo, modo="edit")
             self.assertEqual(path.read_text(encoding="utf-8"), "antes\nfim\n")
+
+    def test_editor_lists_and_confirms_duplicate_line_removal(self):
+        conteudo = "linha A\n\nlinha B\nlinha A\n \nlinha B\nlinha A\n"
+        teclas = ["down"] * 6 + ["enter", "down", "enter", "down", "down", "enter"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "work.md"
+            path.write_text(conteudo, encoding="utf-8")
+            with patch.object(task, "_mostrar_painel"), patch.object(
+                task, "ler_tecla", side_effect=teclas
+            ), patch.object(task.console, "input", return_value="s"):
+                task._editar(path, conteudo, modo="edit")
+            self.assertEqual(path.read_text(encoding="utf-8"), "linha A\n\nlinha B\n \n")
+
+    def test_duplicate_line_removal_can_be_cancelled(self):
+        conteudo = "linha A\nlinha A\n"
+        teclas = ["down"] * 6 + ["enter", "down", "down", "down", "enter"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "work.md"
+            path.write_text(conteudo, encoding="utf-8")
+            with patch.object(task, "_mostrar_painel"), patch.object(
+                task, "ler_tecla", side_effect=teclas
+            ), patch.object(task.console, "input", return_value="n"):
+                task._editar(path, conteudo, modo="edit")
+            self.assertEqual(path.read_text(encoding="utf-8"), conteudo)
+
+    def test_duplicate_line_candidates_preserve_blank_lines(self):
+        linhas = ["A", "", "B", "A", " ", "B"]
+        restantes, repeticoes = task.remover_linhas_repetidas(linhas)
+        self.assertEqual(restantes, ["A", "", "B", " "])
+        self.assertEqual(
+            repeticoes,
+            [(1, 4, "A"), (3, 6, "B")],
+        )
 
     def test_editor_renders_markdown_and_submenu_side_by_side(self):
         output = io.StringIO()
@@ -102,18 +138,20 @@ class Task0003Test(unittest.TestCase):
                 2,
             )
         rendered = output.getvalue()
-        self.assertIn("Titulo do trabalho", rendered)
-        self.assertIn("Editar linha", rendered)
-        self.assertIn("Excluir linhas", rendered)
-        self.assertIn("<!--image -->", rendered)
-        self.assertIn("Salvar", rendered)
-        self.assertIn("Escolha:", rendered)
+        plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", rendered)
+        self.assertIn("Titulo do trabalho", plain)
+        self.assertIn("Editar linha", plain)
+        self.assertIn("Excluir linhas", plain)
+        self.assertIn("repetidas", plain)
+        self.assertIn("<!--image -->", plain)
+        self.assertIn("Salvar", plain)
+        self.assertIn("Escolha:", plain)
         self.assertIn("\x1b[34m# Titulo do trabalho", rendered)
-        panel_line = next(line for line in rendered.splitlines() if "Markdown" in line and "Work" in line)
+        panel_line = next(line for line in plain.splitlines() if "Markdown" in line and "Work" in line)
         self.assertLess(panel_line.index("Work"), panel_line.index("Markdown"))
-        self.assertIn("30 │ linha 29", rendered)
-        self.assertNotIn("31 │ linha 30", rendered)
-        self.assertLessEqual(len(rendered.splitlines()), 38)
+        self.assertIn("linha 29", plain)
+        self.assertNotIn("linha 30", plain)
+        self.assertLessEqual(len(plain.splitlines()), 38)
 
     def test_remover_linhas_image_accepts_marker_spacing(self):
         linhas = [

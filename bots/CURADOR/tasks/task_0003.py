@@ -69,6 +69,25 @@ def remover_linhas_image(linhas):
     return restantes, len(linhas) - len(restantes)
 
 
+def remover_linhas_repetidas(linhas):
+    primeiras = {}
+    repeticoes = []
+    for numero, linha in enumerate(linhas, start=1):
+        if not linha.strip():
+            continue
+        if linha in primeiras:
+            repeticoes.append((primeiras[linha], numero, linha))
+        else:
+            primeiras[linha] = numero
+
+    linhas_repetidas = {numero for _, numero, _ in repeticoes}
+    restantes = [
+        linha for numero, linha in enumerate(linhas, start=1)
+        if numero not in linhas_repetidas
+    ]
+    return restantes, repeticoes
+
+
 def _obter_id(parametros, silent):
     global LAST_WORK_ID
 
@@ -104,6 +123,7 @@ def _opcoes_menu(editando):
             ("Inserir linha", "insert_line"),
             ("Excluir linha", "delete_line"),
             ("Excluir linhas <!--image -->", "remove_image_markers"),
+            ("Excluir linhas repetidas", "remove_duplicate_lines"),
             ("Salvar alterações", "save"),
             ("Voltar à visualização", "view"),
         ])
@@ -239,6 +259,29 @@ def _editar(path, conteudo, modo="view"):
                 )
             else:
                 console.print("[yellow]Nenhuma linha com marcação de imagem encontrada.[/yellow]")
+        elif escolha == "remove_duplicate_lines":
+            restantes, repeticoes = remover_linhas_repetidas(linhas)
+            if not repeticoes:
+                console.print("[yellow]Nenhuma linha repetida encontrada.[/yellow]")
+                continue
+
+            tabela = Table(title="Linhas repetidas encontradas")
+            tabela.add_column("Linha original", justify="right")
+            tabela.add_column("Linha repetida", justify="right")
+            tabela.add_column("Conteúdo")
+            for original, repetida, conteudo in repeticoes:
+                tabela.add_row(str(original), str(repetida), Text(conteudo))
+            console.print(tabela)
+
+            confirmar = console.input(
+                "Excluir as ocorrências repetidas listadas? [s/N]: "
+            ).strip().casefold()
+            if confirmar in ("s", "sim", "y", "yes"):
+                linhas = restantes or [""]
+                alterado = True
+                console.print(f"[green]{len(repeticoes)} ocorrência(s) repetida(s) removida(s).[/green]")
+            else:
+                console.print("[yellow]Remoção cancelada.[/yellow]")
         elif escolha == "save":
             salvar_markdown(path, linhas, newline_final)
             alterado = False
