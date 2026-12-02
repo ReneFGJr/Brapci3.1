@@ -6,7 +6,6 @@
 from pathlib import Path
 
 from rich.console import Console
-from rich.layout import Layout
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -117,13 +116,10 @@ def _mostrar_painel(path, linhas, pagina, modo):
     opcoes.add_row("q", "Sair")
     menu = Panel(opcoes, title=f"Work • {modo}", border_style="green")
 
-    layout = Layout()
-    layout.split_row(
-        Layout(name="menu", ratio=1),
-        Layout(name="markdown", ratio=3),
-    )
-    layout["menu"].update(menu)
-    layout["markdown"].update(documento)
+    layout = Table.grid(expand=True, padding=(0, 0))
+    layout.add_column(ratio=1)
+    layout.add_column(ratio=3)
+    layout.add_row(menu, documento)
     console.clear()
     console.print(layout)
 

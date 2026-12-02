@@ -86,6 +86,7 @@ class Task0003Test(unittest.TestCase):
         self.assertLess(panel_line.index("Work"), panel_line.index("Markdown"))
         self.assertIn("12 │ linha 11", rendered)
         self.assertNotIn("13 │ linha 12", rendered)
+        self.assertLessEqual(len(rendered.splitlines()), 20)
 
     def test_work_commands_route_to_task_0003(self):
         sys.path.insert(0, str(ROOT / "bots" / "CURADOR"))
