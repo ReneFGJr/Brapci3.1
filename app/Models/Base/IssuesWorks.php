@@ -109,8 +109,16 @@ class IssuesWorks extends Model
             if ($sourceLinks !== $expectedLinks) {
                 throw new \DomainException('A lista de trabalhos mudou. Confira a prévia novamente.');
             }
-            if (array_intersect($sourceLinks, $destinationWorks) !== []) {
-                throw new \DomainException('O destino já contém trabalhos da origem. Resolva os vínculos duplicados antes de confirmar.');
+            // Confirming the operation explicitly overwrites duplicate links at
+            // the destination, preserving the source link that will be moved.
+            $duplicateWorks = array_values(array_unique(array_intersect(array_values($sourceLinks), $destinationWorks)));
+            $overwritten = 0;
+            if ($duplicateWorks !== []) {
+                $db->table('source_issue_work')
+                    ->where('siw_issue', $target)
+                    ->whereIn('siw_work_rdf', $duplicateWorks)
+                    ->delete();
+                $overwritten = $db->affectedRows();
             }
 
             $db->table('source_issue_work')->where('siw_issue', $origin)
@@ -133,6 +141,7 @@ class IssuesWorks extends Model
             }
             return [
                 'moved' => count($sourceLinks),
+                'overwritten' => $overwritten,
                 'origin' => $totals[$origin],
                 'target' => $totals[$target],
                 'rdf_updated' => $updatedRdf,

@@ -663,7 +663,8 @@ class Index extends Model
                 try {
                     $result = (new \App\Models\Base\IssuesWorks())->transferIssueWorks($id, $preview['origin'], $preview['target'], $preview['links']);
                     return $html . '<div class="alert alert-success"><p>' . $result['moved']
-                        . ' vínculo(s) transferido(s). ' . $result['rdf_updated'] . ' relação(ões) RDF atualizada(s).</p><ul class="mb-0">'
+                        . ' vínculo(s) transferido(s). ' . $result['overwritten'] . ' vínculo(s) duplicado(s) sobrescrito(s). '
+                        . $result['rdf_updated'] . ' relação(ões) RDF atualizada(s).</p><ul class="mb-0">'
                         . '<li>Fascículo de origem (RDF ' . $preview['origin'] . '): ' . $result['origin'] . ' trabalho(s)</li>'
                         . '<li>Fascículo de destino (RDF ' . $preview['target'] . '): ' . $result['target'] . ' trabalho(s)</li>'
                         . '</ul></div></div>';
