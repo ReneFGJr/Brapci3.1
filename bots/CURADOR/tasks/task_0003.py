@@ -4,6 +4,7 @@
 """Visualiza e edita o Markdown de um work no repositório."""
 
 from pathlib import Path
+import re
 
 from rich.console import Console
 from rich.panel import Panel
@@ -14,8 +15,9 @@ from tasks.task_0002 import ler_tecla
 
 
 console = Console()
-PAGE_LINES = 20
+PAGE_LINES = 30
 LAST_WORK_ID = None
+IMAGE_MARKER_RE = re.compile(r"<!--\s*image\s*-->", re.IGNORECASE)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 REPOSITORY_DIR = PROJECT_ROOT / "public" / "_repository"
@@ -62,6 +64,11 @@ def salvar_markdown(path, linhas, newline_final):
     Path(path).write_text(conteudo, encoding="utf-8")
 
 
+def remover_linhas_image(linhas):
+    restantes = [linha for linha in linhas if not IMAGE_MARKER_RE.search(linha)]
+    return restantes, len(linhas) - len(restantes)
+
+
 def _obter_id(parametros, silent):
     global LAST_WORK_ID
 
@@ -96,6 +103,7 @@ def _opcoes_menu(editando):
             ("Editar linha", "edit_line"),
             ("Inserir linha", "insert_line"),
             ("Excluir linha", "delete_line"),
+            ("Excluir linhas <!--image -->", "remove_image_markers"),
             ("Salvar alterações", "save"),
             ("Voltar à visualização", "view"),
         ])
@@ -111,7 +119,11 @@ def _mostrar_painel(path, linhas, pagina, modo, opcoes, selecionado):
     texto = Text(no_wrap=True, overflow="ellipsis")
     for numero in range(inicio, fim):
         texto.append(f"{numero + 1:>5} │ ", style="dim cyan")
-        texto.append(linhas[numero])
+        conteudo_linha = linhas[numero]
+        texto.append(
+            conteudo_linha,
+            style="blue" if conteudo_linha.startswith("#") else None,
+        )
         if numero < fim - 1:
             texto.append("\n")
 
@@ -216,6 +228,17 @@ def _editar(path, conteudo, modo="view"):
             if not linhas:
                 linhas.append("")
             alterado = True
+        elif escolha == "remove_image_markers":
+            linhas, removidas = remover_linhas_image(linhas)
+            if not linhas:
+                linhas = [""]
+            if removidas:
+                alterado = True
+                console.print(
+                    f"[green]{removidas} linha(s) com marcação de imagem removida(s).[/green]"
+                )
+            else:
+                console.print("[yellow]Nenhuma linha com marcação de imagem encontrada.[/yellow]")
         elif escolha == "save":
             salvar_markdown(path, linhas, newline_final)
             alterado = False

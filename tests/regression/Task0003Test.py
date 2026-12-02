@@ -65,7 +65,7 @@ class Task0003Test(unittest.TestCase):
             path.write_text("# Original\n", encoding="utf-8")
             teclas = [
                 "down", "down", "enter",
-                "down", "down", "down", "enter",
+                "down", "down", "down", "down", "enter",
                 "down", "down", "enter",
             ]
             with patch.object(task, "_mostrar_painel"), patch.object(
@@ -74,12 +74,28 @@ class Task0003Test(unittest.TestCase):
                 task._editar(path, "# Original\n", modo="edit")
             self.assertEqual(path.read_text(encoding="utf-8"), "# Atualizado\n")
 
+    def test_editor_removes_all_image_marker_lines(self):
+        conteudo = "antes\n<!--image -->\ntexto <!--image--> adicional\nfim\n"
+        teclas = ["down"] * 5 + ["enter", "down", "enter", "down", "down", "enter"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "work.md"
+            path.write_text(conteudo, encoding="utf-8")
+            with patch.object(task, "_mostrar_painel"), patch.object(
+                task, "ler_tecla", side_effect=teclas
+            ):
+                task._editar(path, conteudo, modo="edit")
+            self.assertEqual(path.read_text(encoding="utf-8"), "antes\nfim\n")
+
     def test_editor_renders_markdown_and_submenu_side_by_side(self):
         output = io.StringIO()
-        with patch.object(task, "console", Console(file=output, width=100)):
+        with patch.object(
+            task,
+            "console",
+            Console(file=output, width=100, force_terminal=True, color_system="standard"),
+        ):
             task._mostrar_painel(
                 Path("work_00482494#00000.md"),
-                ["# Titulo do trabalho"] + [f"linha {numero}" for numero in range(1, 25)],
+                ["# Titulo do trabalho"] + [f"linha {numero}" for numero in range(1, 35)],
                 0,
                 "Edição",
                 task._opcoes_menu(editando=True),
@@ -88,13 +104,27 @@ class Task0003Test(unittest.TestCase):
         rendered = output.getvalue()
         self.assertIn("Titulo do trabalho", rendered)
         self.assertIn("Editar linha", rendered)
+        self.assertIn("Excluir linhas", rendered)
+        self.assertIn("<!--image -->", rendered)
         self.assertIn("Salvar", rendered)
         self.assertIn("Escolha:", rendered)
+        self.assertIn("\x1b[34m# Titulo do trabalho", rendered)
         panel_line = next(line for line in rendered.splitlines() if "Markdown" in line and "Work" in line)
         self.assertLess(panel_line.index("Work"), panel_line.index("Markdown"))
-        self.assertIn("20 │ linha 19", rendered)
-        self.assertNotIn("21 │ linha 20", rendered)
-        self.assertLessEqual(len(rendered.splitlines()), 28)
+        self.assertIn("30 │ linha 29", rendered)
+        self.assertNotIn("31 │ linha 30", rendered)
+        self.assertLessEqual(len(rendered.splitlines()), 38)
+
+    def test_remover_linhas_image_accepts_marker_spacing(self):
+        linhas = [
+            "texto preservado",
+            "<!--image -->",
+            "<!--image-->",
+            "texto <!-- image --> extra",
+        ]
+        restantes, removidas = task.remover_linhas_image(linhas)
+        self.assertEqual(restantes, ["texto preservado"])
+        self.assertEqual(removidas, 3)
 
     def test_work_commands_route_to_task_0003(self):
         from chat.router import localizar
