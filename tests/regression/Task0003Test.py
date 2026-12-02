@@ -1,0 +1,90 @@
+"""Executar: python tests/regression/Task0003Test.py."""
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "task_0003",
+    ROOT / "bots" / "CURADOR" / "tasks" / "task_0003.py",
+)
+task = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(task)
+
+
+class Task0003Test(unittest.TestCase):
+    def setUp(self):
+        task.LAST_WORK_ID = None
+
+    def test_builds_repository_path_for_work_id(self):
+        path = task.caminho_markdown(482494, Path("repository"))
+        self.assertEqual(
+            path,
+            Path("repository/00/48/24/94/work_00482494#00000.md"),
+        )
+
+    def test_prompts_for_missing_id_and_remembers_it(self):
+        with patch.object(task.console, "input", return_value="482494") as prompt:
+            identifier = task._obter_id([], silent=False)
+        self.assertEqual(identifier, 482494)
+        self.assertEqual(task.LAST_WORK_ID, 482494)
+        prompt.assert_called_once()
+
+    def test_reuses_remembered_id_when_prompt_is_left_blank(self):
+        task.LAST_WORK_ID = 482494
+        with patch.object(task.console, "input", return_value=""):
+            self.assertEqual(task._obter_id([], silent=False), 482494)
+
+    def test_silent_call_requires_an_explicit_id(self):
+        with self.assertRaisesRegex(ValueError, "Informe o ID"):
+            task._obter_id([], silent=True)
+
+    def test_silent_work_command_returns_markdown(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repository = Path(temp)
+            path = task.caminho_markdown(482494, repository)
+            path.parent.mkdir(parents=True)
+            path.write_text("# Work\n", encoding="utf-8")
+            with patch.object(task, "REPOSITORY_DIR", repository):
+                result = task.run(["edit", "482494"], silent=True)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["mode"], "edit")
+        self.assertEqual(result["markdown"], "# Work\n")
+
+    def test_editor_saves_a_changed_markdown_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "work.md"
+            path.write_text("# Original\n", encoding="utf-8")
+            with patch.object(task, "_mostrar_painel"), patch.object(
+                task.console,
+                "input",
+                side_effect=["e", "1", "# Atualizado", "s", "q"],
+            ):
+                task._editar(path, "# Original\n", modo="edit")
+            self.assertEqual(path.read_text(encoding="utf-8"), "# Atualizado\n")
+
+    def test_work_commands_route_to_task_0003(self):
+        sys.path.insert(0, str(ROOT / "bots" / "CURADOR"))
+        try:
+            from chat.router import localizar
+
+            self.assertEqual(localizar("work edit 482494"), 3)
+            self.assertEqual(localizar("work"), 3)
+        finally:
+            sys.path.remove(str(ROOT / "bots" / "CURADOR"))
+
+    def test_saves_utf8_markdown_and_preserves_final_newline(self):
+        path = ROOT / "tests" / "regression" / "task_0003_tmp.md"
+        try:
+            task.salvar_markdown(path, ["# Título", "Texto"], True)
+            self.assertEqual(path.read_text(encoding="utf-8"), "# Título\nTexto\n")
+        finally:
+            path.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

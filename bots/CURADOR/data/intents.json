@@ -5,6 +5,14 @@
             "a"
         ]
     },
+    "0003": {
+        "description": "Visualizar e editar o Markdown de um work",
+        "patterns": [
+            "work edit",
+            "editar work",
+            "work"
+        ]
+    },
     "0000   ": {
         "description": "Status do sistema",
         "patterns": [

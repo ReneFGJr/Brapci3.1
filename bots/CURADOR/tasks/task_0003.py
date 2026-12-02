@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""Visualiza e edita o Markdown de um work no repositório."""
+
+from pathlib import Path
+
+from rich.console import Console
+from rich.layout import Layout
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+
+console = Console()
+PAGE_LINES = 22
+LAST_WORK_ID = None
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+REPOSITORY_DIR = PROJECT_ROOT / "public" / "_repository"
+
+TASK = {
+    "id": 3,
+    "name": "Work",
+    "description": "Visualiza e edita o arquivo Markdown de um work.",
+    "patterns": ["work", "work edit", "editar work"],
+    "parameters": [
+        {"name": "acao", "type": "string", "required": False},
+        {"name": "id", "type": "integer", "required": False},
+    ],
+}
+
+
+def caminho_markdown(work_id, repository_dir=None):
+    """Monta o caminho do Markdown usando a estrutura de diretórios do repositório."""
+    identifier = validar_id(work_id)
+    if repository_dir is None:
+        repository_dir = REPOSITORY_DIR
+    padded_id = f"{identifier:08d}"
+    partes = [padded_id[index:index + 2] for index in range(0, 8, 2)]
+    filename = f"work_{padded_id}#00000.md"
+    return Path(repository_dir).joinpath(*partes, filename)
+
+
+def validar_id(value):
+    try:
+        identifier = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ValueError("O ID do work deve ser um número inteiro.") from None
+    if identifier <= 0:
+        raise ValueError("O ID do work deve ser maior que zero.")
+    if identifier > 99_999_999:
+        raise ValueError("O ID do work deve ter no máximo oito dígitos.")
+    return identifier
+
+
+def salvar_markdown(path, linhas, newline_final):
+    conteudo = "\n".join(linhas)
+    if newline_final:
+        conteudo += "\n"
+    Path(path).write_text(conteudo, encoding="utf-8")
+
+
+def _obter_id(parametros, silent):
+    global LAST_WORK_ID
+
+    if len(parametros) > 1:
+        raise ValueError("Uso: work [edit] [ID].")
+
+    if parametros:
+        identifier = validar_id(parametros[0])
+    else:
+        if silent:
+            raise ValueError("Informe o ID do work.")
+        atual = f" [{LAST_WORK_ID}]" if LAST_WORK_ID is not None else ""
+        resposta = console.input(f"Informe o ID do work{atual}: ").strip()
+        if not resposta:
+            if LAST_WORK_ID is None:
+                raise ValueError("O ID do work é obrigatório.")
+            identifier = LAST_WORK_ID
+        else:
+            identifier = validar_id(resposta)
+
+    LAST_WORK_ID = identifier
+    return identifier
+
+
+def _mostrar_painel(path, linhas, pagina, modo):
+    inicio = pagina * PAGE_LINES
+    fim = min(inicio + PAGE_LINES, len(linhas))
+    texto = Text(no_wrap=True, overflow="ellipsis")
+    for numero in range(inicio, fim):
+        texto.append(f"{numero + 1:>5} │ ", style="dim cyan")
+        texto.append(linhas[numero])
+        if numero < fim - 1:
+            texto.append("\n")
+
+    documento = Panel(
+        texto,
+        title=f"Markdown • {path.name} • linhas {inicio + 1}-{fim}/{len(linhas)}",
+        border_style="cyan",
+    )
+
+    opcoes = Table(show_header=False, box=None, padding=(0, 1), expand=True)
+    opcoes.add_column("Comando", style="bold cyan", width=5)
+    opcoes.add_column("Ação")
+    opcoes.add_row("n", "Próxima página")
+    opcoes.add_row("p", "Página anterior")
+    if modo == "Edição":
+        opcoes.add_row("e", "Editar linha")
+        opcoes.add_row("i", "Inserir linha")
+        opcoes.add_row("d", "Excluir linha")
+        opcoes.add_row("s", "Salvar alterações")
+        opcoes.add_row("v", "Voltar à visualização")
+    else:
+        opcoes.add_row("e", "Editar Markdown")
+    opcoes.add_row("q", "Sair")
+    menu = Panel(opcoes, title=f"Work • {modo}", border_style="green")
+
+    layout = Layout()
+    layout.split_row(
+        Layout(name="markdown", ratio=3),
+        Layout(name="menu", ratio=1),
+    )
+    layout["markdown"].update(documento)
+    layout["menu"].update(menu)
+    console.clear()
+    console.print(layout)
+
+
+def _solicitar_linha(rotulo, minimo, maximo):
+    while True:
+        valor = console.input(f"{rotulo} ({minimo}-{maximo}): ").strip()
+        try:
+            numero = int(valor)
+        except ValueError:
+            console.print("[yellow]Informe um número de linha válido.[/yellow]")
+            continue
+        if minimo <= numero <= maximo:
+            return numero
+        console.print(f"[yellow]A linha deve estar entre {minimo} e {maximo}.[/yellow]")
+
+
+def _editar(path, conteudo, modo="view"):
+    linhas = conteudo.splitlines()
+    if not linhas:
+        linhas = [""]
+    newline_final = conteudo.endswith("\n")
+    pagina = 0
+    alterado = False
+    editando = modo == "edit"
+
+    while True:
+        total_paginas = max(1, (len(linhas) + PAGE_LINES - 1) // PAGE_LINES)
+        pagina = min(pagina, total_paginas - 1)
+        _mostrar_painel(path, linhas, pagina, "Edição" if editando else "Visualização")
+        escolha = console.input("Escolha: ").strip().lower()
+
+        if escolha == "n":
+            pagina = min(pagina + 1, total_paginas - 1)
+        elif escolha == "p":
+            pagina = max(pagina - 1, 0)
+        elif escolha == "e":
+            if not editando:
+                editando = True
+                continue
+            numero = _solicitar_linha("Linha para editar", 1, len(linhas))
+            novo_texto = console.input("Novo conteúdo (\\q cancela): ")
+            if novo_texto != r"\q":
+                linhas[numero - 1] = novo_texto
+                alterado = True
+        elif escolha == "v" and editando:
+            editando = False
+        elif escolha == "i":
+            if not editando:
+                console.print("[yellow]Entre no modo de edição para alterar o Markdown.[/yellow]")
+                continue
+            numero = _solicitar_linha("Inserir antes da linha", 1, len(linhas) + 1)
+            linhas.insert(numero - 1, console.input("Conteúdo da nova linha: "))
+            alterado = True
+        elif escolha == "d":
+            if not editando:
+                console.print("[yellow]Entre no modo de edição para alterar o Markdown.[/yellow]")
+                continue
+            numero = _solicitar_linha("Linha para excluir", 1, len(linhas))
+            del linhas[numero - 1]
+            if not linhas:
+                linhas.append("")
+            alterado = True
+        elif escolha == "s":
+            if not editando:
+                console.print("[yellow]Entre no modo de edição para salvar alterações.[/yellow]")
+                continue
+            salvar_markdown(path, linhas, newline_final)
+            alterado = False
+            console.print(f"[green]Markdown salvo: {path}[/green]")
+        elif escolha == "q":
+            if alterado:
+                confirmar = console.input(
+                    "Há alterações não salvas. Salvar antes de sair? [s/N]: "
+                ).strip().lower()
+                if confirmar in ("s", "sim", "y", "yes"):
+                    salvar_markdown(path, linhas, newline_final)
+                elif confirmar not in ("n", "não", "nao", "no", ""):
+                    continue
+            return
+        else:
+            console.print("[yellow]Escolha uma opção do submenu.[/yellow]")
+
+
+def run(parametros=None, chat=None, silent=False):
+    del chat
+    parametros = list(parametros or [])
+    acao = "view"
+    if parametros and str(parametros[0]).casefold() in (
+        "edit", "editar", "view", "ver", "visualizar"
+    ):
+        acao = "edit" if str(parametros.pop(0)).casefold() in ("edit", "editar") else "view"
+
+    try:
+        work_id = _obter_id(parametros, silent)
+        path = caminho_markdown(work_id)
+        if not path.is_file():
+            return {"success": False, "error": f"Arquivo Markdown não encontrado: {path}"}
+        conteudo = path.read_text(encoding="utf-8")
+        if silent:
+            return {
+                "success": True,
+                "id": work_id,
+                "path": str(path),
+                "markdown": conteudo,
+                "mode": acao,
+            }
+        _editar(path, conteudo, modo=acao)
+        return {"success": True, "id": work_id, "path": str(path)}
+    except (EOFError, OSError, ValueError) as error:
+        return {"success": False, "error": str(error)}
+
+
+if __name__ == "__main__":
+    import sys
+
+    print(run(parametros=sys.argv[1:]))
