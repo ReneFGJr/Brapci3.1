@@ -122,6 +122,15 @@ class Task0003Test(unittest.TestCase):
             [(1, 4, "A"), (3, 6, "B")],
         )
 
+    def test_duplicate_line_candidates_ignore_source_lines(self):
+        linhas = ["Fonte: elaboração própria", "Fonte: elaboração própria", "Título", "Título"]
+        restantes, repeticoes = task.remover_linhas_repetidas(linhas)
+        self.assertEqual(
+            restantes,
+            ["Fonte: elaboração própria", "Fonte: elaboração própria", "Título"],
+        )
+        self.assertEqual(repeticoes, [(3, 4, "Título")])
+
     def test_editor_renders_markdown_and_submenu_side_by_side(self):
         output = io.StringIO()
         with patch.object(

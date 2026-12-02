@@ -73,7 +73,7 @@ def remover_linhas_repetidas(linhas):
     primeiras = {}
     repeticoes = []
     for numero, linha in enumerate(linhas, start=1):
-        if not linha.strip():
+        if not linha.strip() or linha.lstrip().casefold().startswith("fonte"):
             continue
         if linha in primeiras:
             repeticoes.append((primeiras[linha], numero, linha))
