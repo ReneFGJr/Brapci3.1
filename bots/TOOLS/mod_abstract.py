@@ -153,6 +153,7 @@ def main(ID, keywords=False):
     arquivo_md = mod_docling.build_repository_filename(ID, source_path)
     arquivo_js = arquivo_md.with_suffix(".json")
     print("=== arquivo_js:", arquivo_js)
+    return ""
     if (not arquivo_js.exists()):
         if not arquivo_md.exists():
             print(f"Arquivo não encontrado: {arquivo_md}")
