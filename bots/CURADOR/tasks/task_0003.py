@@ -244,7 +244,8 @@ def _editar(path, conteudo, modo="view"):
             alterado = True
         elif escolha == "delete_line":
             numero = _solicitar_linha("Linha para excluir", 1, len(linhas))
-            del linhas[numero - 1]
+            linha_excluida = linhas[numero - 1]
+            linhas = [linha for linha in linhas if linha != linha_excluida]
             if not linhas:
                 linhas.append("")
             alterado = True
