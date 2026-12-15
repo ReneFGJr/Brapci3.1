@@ -43,6 +43,10 @@
             "system clear"
         ]
     },
+    "1002": {
+        "description": "Coletar identificadores OAI-PMH da fila ou de uma revista por ID",
+        "patterns": ["harvesting journal", "harvesting"]
+    },
     "0200": {
         "description": "Analisar palavras-chave",
         "patterns": [

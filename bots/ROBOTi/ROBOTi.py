@@ -83,7 +83,6 @@ def auto():
         ########### mod_proceeding
         if (tks == 'PROCEEDING'):
             mod_proceeding.harvesting()
-
     mod_logs.log(tks,0)
     return ""
 

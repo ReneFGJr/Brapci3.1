@@ -4,3 +4,5 @@ requests
 rich
 google-cloud-translate
 pymysql
+colorama
+xmltodict
