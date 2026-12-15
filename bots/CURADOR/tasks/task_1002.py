@@ -10,7 +10,8 @@ TASK = {
     "id": 1002,
     "name": "Harvesting OAI-PMH",
     "description": "Coleta da fila ou por ID com harvesting journal '123'.",
-    "patterns": ["harvesting journal", "harvesting"],
+    "patterns": ["oai-pmh harvesting journal", "oai-pmh harvesting",
+                 "harvesting journal", "harvesting"],
     "parameters": [{"name": "id_jnl", "type": "integer", "required": False}],
 }
 
@@ -74,6 +75,8 @@ def ListIdentiers(id_jnl=None):
 
 def run(parametros=None, chat=None, silent=False):
     args = list(parametros or [])
+    if args and str(args[0]).lower() == "harvesting":
+        args = args[1:]
     if args and str(args[0]).lower() == "journal":
         args = args[1:]
         if not args:

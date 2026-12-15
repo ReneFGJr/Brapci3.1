@@ -31,7 +31,17 @@
     },
     "oai-pmh": {
         "children": {
-            "harvesting start": {}
+            "harvesting start": {},
+            "harvesting journal": {
+                "children": {
+                    "{id_jnl}": {
+                        "input": true,
+                        "prompt": "Informe o ID da revista",
+                        "validation": "integer"
+                    }
+                }
+            },
+            "harvesting": {}
         }
     },
     "bibliographic": {
