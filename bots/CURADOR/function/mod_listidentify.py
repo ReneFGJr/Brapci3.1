@@ -6,11 +6,13 @@ from pathlib import Path
 from lib.database import conectar
 
 
-def registers(ids, jnl, issue=0):
+def registers(ids, jnl, issue=0, progresso=None):
     with conectar() as db, db.cursor() as cursor:
-        for identifier, item in ids.items():
+        for atual, (identifier, item) in enumerate(ids.items(), 1):
             _inserir(cursor, identifier, jnl, item["setSpec"], item["date"],
                      item["deleted"], issue)
+            if progresso:
+                progresso(atual, len(ids))
         db.commit()
     return True
 
