@@ -24,10 +24,12 @@ class PainelColeta:
         self.pagina = 1
         self.progresso = "Aguardando dados"
         self.total = 0
+        self.processados = 0
         self.historico = ()
         self.confirmados = ()
 
     def registrar(self, atual, quantidade, codigo=None, identifier=None, resultado=None):
+        self.processados = self.total + atual
         self.progresso = f"{atual} de {quantidade} identificadores"
         if identifier:
             self.historico = ((codigo, identifier, resultado),) + self.historico[:9]
@@ -48,7 +50,8 @@ class PainelColeta:
             tabela.add_row(campo, Text(" ".join(valor.split())))
         tempo = f"{horas:02}:{minutos:02}:{segundos:02}"
         tabela.add_row(f"Página {self.pagina}", self.progresso)
-        tabela.add_row("Processados", f"{self.total}   ·   Tempo {tempo}")
+        contador = f"{self.processados:,}".replace(",", ".")
+        tabela.add_row("Registros", Text(f"{contador}   ·   Tempo {tempo}", style="bold cyan"))
         tabela.add_row("Situação", Text(self.etapa, style="bold " + self.cor))
         tabela.add_section()
         tabela.add_row("Últimos 10", "ID interno · Identificador OAI-PMH", style="bold cyan")
@@ -64,7 +67,9 @@ class PainelColeta:
     def acompanhar(self, coleta, revista):
         if self.console is None:
             return coleta(revista, self)
-        if not self.console.is_interactive:
+        if self.console.is_interactive:
+            self.console.clear()
+        else:
             self.console.print(self.tabela())
         with Live(console=self.console, get_renderable=self.tabela, refresh_per_second=4,
                   redirect_stdout=False, redirect_stderr=False) as live:
@@ -73,6 +78,7 @@ class PainelColeta:
             try:
                 resultado = coleta(revista, self)
             except (Exception, KeyboardInterrupt, SystemExit):
+                self.processados = self.total
                 self.historico = self.confirmados
                 self.etapa = "Coleta interrompida"
                 self.cor = "red"

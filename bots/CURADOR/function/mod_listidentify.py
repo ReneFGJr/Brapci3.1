@@ -46,8 +46,11 @@ def _inserir(cursor, identifier, jnl, spec, stamp, deleted, issue):
     status = 9 if deleted else 1
     if anterior:
         codigo, data_db, excluido = anterior
-        if (data_db and str(data_db) in (str(data), stamp, stamp.replace("T", " ").rstrip("Z"))
-                and int(excluido or 0) == int(deleted)):
+        try:
+            data_anterior = datetime.fromisoformat(str(data_db).rstrip("Z"))
+        except ValueError:
+            data_anterior = None
+        if data_anterior == data and int(excluido or 0) == int(deleted):
             return codigo, "Sem modificação"
         cursor.execute(
             "UPDATE brapci_oaipmh.oai_listidentify SET oai_datestamp = %s, "
