@@ -18,20 +18,17 @@ TASK = {
 
 
 def ListIdentiers(id_jnl=None):
-    # Os módulos do ROBOTi usam imports absolutos entre arquivos irmãos.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ROBOTi"))
-    try:
-        import database
-        import mod_listidentify
-        import mod_setSpec
-        import mod_source
-        import oai_journal
-        import oaipmh_ListIdentifiers as oai
-        import roboti_task
-    finally:
-        sys.path.pop(0)
+    from function import mod_listidentify, mod_setSpec, mod_source, oai_journal
+    from function import oaipmh_ListIdentifiers as oai
 
     if id_jnl is None:
+        # Apenas a fila ainda usa o ROBOTi.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ROBOTi"))
+        try:
+            import roboti_task
+        finally:
+            sys.path.pop(0)
+
         if not roboti_task.task_active("HARVESTING"):
             return {"success": False, "error": "HARVESTING inativo."}
         reg = roboti_task.nextHarvesting()
@@ -40,11 +37,7 @@ def ListIdentiers(id_jnl=None):
             roboti_task.task_start("GETRECORD")
             return {"success": True, "message": "Fila vazia. GETRECORD iniciado."}
     else:
-        reg = database.query(
-            "SELECT id_jnl, jnl_url_oai, jnl_oai_last_harvesting, jnl_name, "
-            "jnl_oai_token FROM brapci.source_source WHERE id_jnl = %s",
-            (id_jnl,),
-        )
+        reg = mod_source.dados_coleta(id_jnl)
         if not reg:
             return {"success": False, "error": f"Revista {id_jnl} não encontrada."}
 
@@ -65,7 +58,7 @@ def ListIdentiers(id_jnl=None):
                 mod_source.update(jnl, xml["status"], "")
             return {"success": False, "id_jnl": jnl, "status": xml["status"]}
 
-        # Valide a página antes que o ROBOTi possa limpar o token por erro de XML.
+        # Só avance o token após registrar a página inteira.
         try:
             proximo = mod_source.token(xml)
         except (ExpatError, KeyError, TypeError, AttributeError):
@@ -74,7 +67,11 @@ def ListIdentiers(id_jnl=None):
         if proximo and proximo in tokens:
             return {"success": False, "id_jnl": jnl, "error": "Token OAI-PMH repetido."}
 
-        sets = mod_setSpec.process(oai.xml_setSpec(xml), reg)
+        dados_sets = oai.xml_setSpec(xml)
+        if not dados_sets["status"]:
+            return {"success": False, "id_jnl": jnl,
+                    "error": "Não foi possível ler os conjuntos da página OAI-PMH."}
+        sets = mod_setSpec.process(dados_sets, reg)
         ids = oai.xml_identifies(xml, sets, jnl)
         mod_listidentify.registers(ids, jnl)
         total += len(ids)

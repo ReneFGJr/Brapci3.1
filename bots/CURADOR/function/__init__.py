@@ -1,0 +1,1 @@
+"""Funções compartilhadas do CURADOR."""
