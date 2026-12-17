@@ -24,9 +24,17 @@ class PainelColeta:
         self.pagina = 1
         self.progresso = "Aguardando dados"
         self.total = 0
+        self.historico = ()
+        self.confirmados = ()
 
-    def registrar(self, atual, quantidade):
+    def registrar(self, atual, quantidade, codigo=None, identifier=None, resultado=None):
         self.progresso = f"{atual} de {quantidade} identificadores"
+        if identifier:
+            self.historico = ((codigo, identifier, resultado),) + self.historico[:9]
+
+    def confirmar(self, quantidade):
+        self.confirmados = self.historico
+        self.total += quantidade
 
     def tabela(self):
         segundos = int(monotonic() - self.inicio)
@@ -38,12 +46,19 @@ class PainelColeta:
         tabela.add_column("Coleta OAI-PMH", ratio=1, no_wrap=True, overflow="ellipsis")
         for campo, valor in self.dados:
             tabela.add_row(campo, Text(" ".join(valor.split())))
-        tabela.add_section()
-        tabela.add_row("Página", str(self.pagina))
-        tabela.add_row("Nesta página", self.progresso)
-        tabela.add_row("Processados", str(self.total))
-        tabela.add_row("Tempo", f"{horas:02}:{minutos:02}:{segundos:02}")
+        tempo = f"{horas:02}:{minutos:02}:{segundos:02}"
+        tabela.add_row(f"Página {self.pagina}", self.progresso)
+        tabela.add_row("Processados", f"{self.total}   ·   Tempo {tempo}")
         tabela.add_row("Situação", Text(self.etapa, style="bold " + self.cor))
+        tabela.add_section()
+        tabela.add_row("Últimos 10", "ID interno · Identificador OAI-PMH", style="bold cyan")
+        cores = {"Novo": "green", "Atualizado": "yellow", "Sem modificação": "default"}
+        historico = self.historico
+        for codigo, identifier, resultado in historico:
+            tabela.add_row(Text(resultado, style=cores[resultado]),
+                           Text(f"{codigo} · {identifier}", overflow="ellipsis", no_wrap=True))
+        for _ in range(10 - len(historico)):
+            tabela.add_row("", "")
         return tabela
 
     def acompanhar(self, coleta, revista):
@@ -58,6 +73,7 @@ class PainelColeta:
             try:
                 resultado = coleta(revista, self)
             except (Exception, KeyboardInterrupt, SystemExit):
+                self.historico = self.confirmados
                 self.etapa = "Coleta interrompida"
                 self.cor = "red"
                 raise

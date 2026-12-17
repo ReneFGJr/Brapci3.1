@@ -1,6 +1,6 @@
 """Registro dos identificadores coletados via OAI-PMH."""
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from lib.database import conectar
@@ -9,10 +9,11 @@ from lib.database import conectar
 def registers(ids, jnl, issue=0, progresso=None):
     with conectar() as db, db.cursor() as cursor:
         for atual, (identifier, item) in enumerate(ids.items(), 1):
-            _inserir(cursor, identifier, jnl, item["setSpec"], item["date"],
-                     item["deleted"], issue)
+            codigo, resultado = _inserir(
+                cursor, identifier, jnl, item["setSpec"], item["date"], item["deleted"], issue
+            )
             if progresso:
-                progresso(atual, len(ids))
+                progresso(atual, len(ids), codigo, identifier, resultado)
         db.commit()
     return True
 
@@ -35,20 +36,33 @@ def register(id_reg, jnl, setSpec, stamp, deleted, issue=0):
 
 def _inserir(cursor, identifier, jnl, spec, stamp, deleted, issue):
     cursor.execute(
-        "SELECT id_oai FROM brapci_oaipmh.oai_listidentify "
+        "SELECT id_oai, oai_datestamp, oai_deleted FROM brapci_oaipmh.oai_listidentify "
         "WHERE oai_identifier = %s AND oai_setSpec = %s AND oai_id_jnl = %s LIMIT 1",
         (identifier, spec, jnl),
     )
-    if cursor.fetchone():
-        return
+    anterior = cursor.fetchone()
+    data = datetime.fromisoformat(stamp.rstrip("Z"))
+    hoje = date.today().strftime("%Y%m%d")
+    status = 9 if deleted else 1
+    if anterior:
+        codigo, data_db, excluido = anterior
+        if (data_db and str(data_db) in (str(data), stamp, stamp.replace("T", " ").rstrip("Z"))
+                and int(excluido or 0) == int(deleted)):
+            return codigo, "Sem modificação"
+        cursor.execute(
+            "UPDATE brapci_oaipmh.oai_listidentify SET oai_datestamp = %s, "
+            "oai_deleted = %s, oai_status = %s, oai_update = %s WHERE id_oai = %s",
+            (str(data), int(deleted), status, hoje, codigo),
+        )
+        return codigo, "Atualizado"
     cursor.execute(
         "INSERT INTO brapci_oaipmh.oai_listidentify "
         "(oai_update, oai_status, oai_id_jnl, oai_issue, oai_identifier, "
         "oai_datestamp, oai_setSpec, oai_deleted, oai_rdf) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0)",
-        (date.today().strftime("%Y%m%d"), 9 if deleted else 1, jnl, issue,
-         identifier, stamp.replace("T", " ").rstrip("Z"), spec, int(deleted)),
+        (hoje, status, jnl, issue, identifier, str(data), spec, int(deleted)),
     )
+    return cursor.lastrowid, "Novo"
 
 
 def _atualizar(sql, params):

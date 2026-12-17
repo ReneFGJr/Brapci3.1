@@ -88,7 +88,7 @@ def _coletar(revista, painel):
         painel.etapa = "Gravando identificadores"
         painel.registrar(0, len(ids))
         mod_listidentify.registers(ids, jnl, progresso=painel.registrar)
-        painel.total += len(ids)
+        painel.confirmar(len(ids))
         painel.etapa = "Salvando progresso"
         token = proximo
         mod_source.update(jnl, "100", token)
