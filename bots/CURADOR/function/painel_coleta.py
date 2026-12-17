@@ -35,7 +35,7 @@ class PainelColeta:
         tabela = Table(box=box.ROUNDED, expand=True, border_style=self.cor,
                        header_style="bold " + self.cor)
         tabela.add_column("CURADOR", width=16, no_wrap=True, style="bold")
-        tabela.add_column("Coleta OAI-PMH", no_wrap=True, overflow="ellipsis")
+        tabela.add_column("Coleta OAI-PMH", ratio=1, no_wrap=True, overflow="ellipsis")
         for campo, valor in self.dados:
             tabela.add_row(campo, Text(" ".join(valor.split())))
         tabela.add_section()
@@ -49,10 +49,12 @@ class PainelColeta:
     def acompanhar(self, coleta, revista):
         if self.console is None:
             return coleta(revista, self)
-        if not self.console.is_terminal:
+        if not self.console.is_interactive:
             self.console.print(self.tabela())
         with Live(console=self.console, get_renderable=self.tabela, refresh_per_second=4,
-                  redirect_stdout=False, redirect_stderr=False):
+                  redirect_stdout=False, redirect_stderr=False) as live:
+            if self.console.is_interactive:
+                live.refresh()
             try:
                 resultado = coleta(revista, self)
             except (Exception, KeyboardInterrupt, SystemExit):
