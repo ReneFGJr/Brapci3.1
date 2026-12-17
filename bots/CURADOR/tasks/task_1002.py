@@ -4,6 +4,7 @@ import os
 import sys
 from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 
 TASK = {
@@ -51,23 +52,33 @@ def ListIdentiers(id_jnl=None):
     if not url or not url.strip():
         return {"success": False, "error": f"Revista {jnl} sem URL OAI-PMH."}
 
-    oai_journal.getSetSpec(url, jnl)
+    token = (token or "").strip()
+    if not token:
+        oai_journal.getSetSpec(url, jnl)
     tokens = set()
     total = 0
     while True:
         tokens.add(token)
-        xml = oai.get((jnl, url, ultima, nome, token or ""))
+        xml = oai.get((jnl, url, ultima, nome, token))
         if xml["status"] != "200":
-            mod_source.update(jnl, xml["status"], "")
+            if not token:
+                mod_source.update(jnl, xml["status"], "")
             return {"success": False, "id_jnl": jnl, "status": xml["status"]}
+
+        # Valide a página antes que o ROBOTi possa limpar o token por erro de XML.
+        try:
+            proximo = mod_source.token(xml)
+        except (ExpatError, KeyError, TypeError, AttributeError):
+            return {"success": False, "id_jnl": jnl,
+                    "error": "Resposta ListIdentifiers inválida. Verifique o token OAI-PMH."}
+        if proximo and proximo in tokens:
+            return {"success": False, "id_jnl": jnl, "error": "Token OAI-PMH repetido."}
 
         sets = mod_setSpec.process(oai.xml_setSpec(xml), reg)
         ids = oai.xml_identifies(xml, sets, jnl)
         mod_listidentify.registers(ids, jnl)
         total += len(ids)
-        token = mod_source.token(xml)
-        if token and token in tokens:
-            return {"success": False, "id_jnl": jnl, "error": "Token OAI-PMH repetido."}
+        token = proximo
         mod_source.update(jnl, "100", token)
         if not token:
             return {"success": True, "id_jnl": jnl, "identifiers": total}

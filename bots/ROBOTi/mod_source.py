@@ -22,10 +22,8 @@ def update(jnl,status,token):
     now = datetime.datetime.now().strftime('%Y-%m-%d')
 
     if not token == '':
-        qr = f"update {table} set "
-        qr += f"jnl_oai_token = '{token}' "
-        qr += f" where id_jnl = {jnl}"
-        database.update(qr)
+        database.update(f"UPDATE {table} SET jnl_oai_token = %s WHERE id_jnl = %s",
+                        (token, jnl))
     else:
         qr = f"update {table} set "
         qr += f"jnl_oai_token = '', "
@@ -41,9 +39,7 @@ def token(xml):
     doc = doc['OAI-PMH']
     doc = doc['ListIdentifiers']
 
-    try:
-        token = doc['resumptionToken']
-        token = token['#text']
-    except:
-        token = ''
-    return token
+    token = doc.get('resumptionToken')
+    if isinstance(token, dict):
+        token = token.get('#text')
+    return (token or '').strip()

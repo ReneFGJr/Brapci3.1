@@ -2,6 +2,7 @@
 # @Data: 2023-12-24
 # @Title: Modulo de ListIdentifiers
 
+from urllib.parse import quote
 from colorama import Fore
 import oaipmh_request
 import mod_source
@@ -17,20 +18,11 @@ def getSetSpec(jnl):
 
 def get(jnl):
 
-    token = jnl[4]
-    url = jnl[1]
-
-    if token != '':
-        LINK = url + '?verb=ListIdentifiers&resumptionToken=' + token
-    else:
-        LINK = url + '?verb=ListIdentifiers&metadataPrefix=oai_dc'
-    print(Fore.YELLOW+"... Recuperando: "+Fore.GREEN+f"{LINK}"+Fore.WHITE)
-    xml = oaipmh_request.get(LINK)
-    return xml
+    return getURL(jnl[1], jnl[4] or '')
 
 def getURL(url,token=''):
     if token != '':
-        LINK = url + '?verb=ListIdentifiers&resumptionToken=' + token
+        LINK = url + '?verb=ListIdentifiers&resumptionToken=' + quote(token, safe='')
     else:
         LINK = url + '?verb=ListIdentifiers&metadataPrefix=oai_dc'
     print(Fore.YELLOW+"... Recuperando: "+Fore.GREEN+f"{LINK}"+Fore.WHITE)
@@ -76,7 +68,7 @@ def xml_setSpec(xml):
     xml = xml['content']
     setSpec = {}
     try:
-        doc = xmltodict.parse(xml)
+        doc = xmltodict.parse(xml, force_list=('header',))
         doc = doc['OAI-PMH']
         doc = doc['ListIdentifiers']
 
@@ -98,7 +90,7 @@ def xml_identifies(xml,setSpec,jnl):
     identifiers = {}
 
     try:
-        doc = xmltodict.parse(xml)
+        doc = xmltodict.parse(xml, force_list=('header',))
     except Exception as e:
         mod_source.update(jnl,'404','')
         print("Erro no XML",e)
