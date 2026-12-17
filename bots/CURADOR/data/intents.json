@@ -52,6 +52,12 @@
             "harvesting"
         ]
     },
+    "1003": {
+        "description": "Revalidar os links OAI-PMH das publicações ativas",
+        "patterns": [
+            "oai-pmh link check"
+        ]
+    },
     "0200": {
         "description": "Analisar palavras-chave",
         "patterns": [
