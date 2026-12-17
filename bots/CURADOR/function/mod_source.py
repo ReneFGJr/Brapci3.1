@@ -17,7 +17,7 @@ def dados_coleta(id_jnl):
     with conectar() as conexao, conexao.cursor() as cursor:
         cursor.execute(
             "SELECT id_jnl, jnl_url_oai, jnl_oai_last_harvesting, jnl_name, "
-            "jnl_oai_token FROM brapci.source_source WHERE id_jnl = %s",
+            "jnl_oai_token, jnl_historic FROM brapci.source_source WHERE id_jnl = %s",
             (id_jnl,),
         )
         return cursor.fetchall()

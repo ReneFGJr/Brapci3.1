@@ -1,10 +1,12 @@
 """Revalida a primeira página de ListIdentifiers sem avançar a coleta."""
 
+from datetime import date
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from xml.etree import ElementTree as ET
 
 import requests
 from rich.console import Console
+from rich.table import Table
 from rich.text import Text
 
 
@@ -18,12 +20,14 @@ TASK = {
 
 STATUS = {
     200: "Sucesso na coleta",
+    202: "Revista histórica",
     590: "Link inválido",
     404: "Página não localizada",
     403: "Link não responde ou acesso negado",
     402: "Serviço OAI-PMH não encontrado",
 }
-ATIVAS = "jnl_active = 1 AND jnl_historic = 0"
+ATIVAS = "jnl_active = 1"
+MESMO_CADASTRO = f"id_jnl = %s AND {ATIVAS} AND jnl_historic <=> %s AND jnl_url_oai <=> %s"
 OAI = "{http://www.openarchives.org/OAI/2.0/}"
 
 
@@ -82,13 +86,8 @@ def verificar(url):
 
 def revalidar(db, console=None):
     with db.cursor() as cursor:
-        cursor.execute("SHOW COLUMNS FROM brapci.source_source")
-        colunas = {row[0] for row in cursor.fetchall()}
-        campo = next((c for c in ("jnl_oai_harvesting", "jnl_oai_status") if c in colunas), None)
-        if not campo:
-            return {"success": False, "error": "Campo de status OAI-PMH não encontrado."}
         cursor.execute(
-            f"SELECT id_jnl, jnl_name, jnl_url_oai FROM brapci.source_source "
+            "SELECT id_jnl, jnl_name, jnl_url_oai, jnl_historic FROM brapci.source_source "
             f"WHERE {ATIVAS} ORDER BY id_jnl"
         )
         revistas = cursor.fetchall()
@@ -96,23 +95,23 @@ def revalidar(db, console=None):
         contagem = dict.fromkeys(STATUS, 0)
         ignoradas = 0
         if console:
-            console.print(f"Publicações ativas: {len(revistas)} · Campo: {campo}")
-        for indice, (jnl, nome, url) in enumerate(revistas, 1):
+            console.print(f"Publicações ativas: {len(revistas)}")
+        for indice, (jnl, nome, url, historica) in enumerate(revistas, 1):
             titulo = f"{indice}/{len(revistas)} · {jnl} · {nome}"
             if console:
                 console.print(Text(titulo), end="  ")
-            codigo = verificar(url)
+            codigo = 202 if historica in (1, "1") else verificar(url)
+            cadastro = (jnl, historica, url)
             # Confere novamente a situação e o link após a requisição externa.
             cursor.execute(
-                f"UPDATE brapci.source_source SET {campo} = %s "
-                f"WHERE id_jnl = %s AND {ATIVAS} AND jnl_url_oai <=> %s",
-                (str(codigo), jnl, url),
+                "UPDATE brapci.source_source SET jnl_oai_status = %s, update_at = %s "
+                f"WHERE {MESMO_CADASTRO}",
+                (str(codigo), date.today().strftime("%Y%m%d"), *cadastro),
             )
             if not cursor.rowcount:
                 # O MySQL também retorna zero quando o status já era o mesmo.
                 cursor.execute(
-                    f"SELECT id_jnl FROM brapci.source_source WHERE id_jnl = %s "
-                    f"AND {ATIVAS} AND jnl_url_oai <=> %s", (jnl, url)
+                    f"SELECT id_jnl FROM brapci.source_source WHERE {MESMO_CADASTRO}", cadastro
                 )
                 if not cursor.fetchone():
                     db.commit()
@@ -123,14 +122,31 @@ def revalidar(db, console=None):
             db.commit()
             contagem[codigo] += 1
             if console:
-                console.print(f"{codigo} · {STATUS[codigo]}", style="green" if codigo == 200 else "yellow")
+                console.print(f"{codigo} · {STATUS[codigo]}", style=_cor(codigo))
 
+    verificadas = sum(contagem.values()) - contagem[202]
+    falhas = verificadas - contagem[200]
     if console:
-        console.print("Verificação concluída", style="bold cyan")
+        tabela = Table(title="Resultado final · OAI-PMH", border_style="cyan")
+        tabela.add_column("Código")
+        tabela.add_column("Resultado")
+        tabela.add_column("Total", justify="right")
         for codigo, rotulo in STATUS.items():
-            console.print(f"{codigo} · {rotulo}: {contagem[codigo]}")
-    return {"success": True, "campo": campo, "verificadas": sum(contagem.values()),
-            "ignoradas": ignoradas, "status": contagem}
+            tabela.add_row(str(codigo), rotulo, str(contagem[codigo]),
+                           style=_cor(codigo))
+        tabela.add_section()
+        tabela.add_row("", "Com falha", str(falhas))
+        tabela.add_row("", "Links verificados", str(verificadas), style="bold")
+        tabela.add_row("", "Ignoradas por alteração no cadastro", str(ignoradas))
+        tabela.add_row("", "Total de publicações selecionadas", str(len(revistas)), style="bold cyan")
+        console.print(tabela)
+    return {"success": True, "campo": "jnl_oai_status", "verificadas": verificadas,
+            "total": len(revistas), "sucessos": contagem[200], "falhas": falhas,
+            "historicas": contagem[202], "ignoradas": ignoradas, "status": contagem}
+
+
+def _cor(codigo):
+    return {200: "green", 202: "cyan"}.get(codigo, "yellow")
 
 
 def run(parametros=None, chat=None, silent=False):

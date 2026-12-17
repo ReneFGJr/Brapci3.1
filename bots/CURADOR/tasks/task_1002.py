@@ -41,7 +41,14 @@ def ListIdentiers(id_jnl=None, console=None):
         if not reg:
             return {"success": False, "error": f"Revista {id_jnl} não encontrada."}
 
-    jnl, url, ultima, nome, token = reg[0]
+    # A fila do ROBOTi já filtra jnl_historic = 0 e retorna apenas cinco campos.
+    jnl, url, ultima, nome, token, *historico = reg[0]
+    if historico and historico[0] in (1, "1"):
+        mensagem = f"Revista {jnl} histórica (202). Coleta ignorada."
+        if console:
+            console.print(mensagem, style="cyan")
+        return {"success": True, "id_jnl": jnl, "status": "202", "ignored": True,
+                "identifiers": 0, "message": mensagem}
     if not url or not url.strip():
         return {"success": False, "error": f"Revista {jnl} sem URL OAI-PMH."}
 
