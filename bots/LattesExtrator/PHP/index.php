@@ -76,16 +76,7 @@ function getFile($id)
             mkdir($dir, 0777, true);
         }
 
-        // SOAP Client
-        $client = new SoapClient(
-            "http://servicosweb.cnpq.br/srvcurriculo/WSCurriculo?wsdl",
-            ['trace' => true, 'exceptions' => true]
-        );
-
-        $param = ['id' => $id];
-
-        // Chamada ao serviço SOAP
-        $response = $client->__call('getCurriculoCompactado', $param);
+        $response = consultarCurriculo('getCurriculoCompactado', $id);
 
         if (!$response) {
             throw new Exception("Resposta vazia do servidor CNPq.");
@@ -100,7 +91,23 @@ function getFile($id)
             "id" => $id,
             "cached" => false
         ];
-    } catch (SoapFault $e) {
+    } catch (Exception $e) {
+        enviarErroCurriculo($e, $id);
+    }
+}
+
+function consultarCurriculo($operacao, $id)
+{
+    $client = new SoapClient(
+        "http://servicosweb.cnpq.br/srvcurriculo/WSCurriculo?wsdl",
+        ['trace' => true, 'exceptions' => true]
+    );
+    return $client->__soapCall($operacao, ['id' => $id]);
+}
+
+function enviarErroCurriculo($e, $id)
+{
+    if ($e instanceof SoapFault) {
 
         $erro = [
             "erro" => "SOAP_ERROR",
@@ -112,7 +119,7 @@ function getFile($id)
         header("Content-Type: application/json");
         echo json_encode($erro, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;
-    } catch (Exception $e) {
+    } else {
 
         $erro = [
             "erro" => "GENERAL_ERROR",
@@ -183,6 +190,24 @@ function get($key, $default = null)
 /*********************************************************
  * EXECUÇÃO PRINCIPAL
  *********************************************************/
+$id_consulta = get("c");
+if ($id_consulta !== null && $id_consulta !== '') {
+    auth();
+    if (!is_string($id_consulta)) {
+        http_response_code(400);
+        exit("Parâmetro 'c' inválido.");
+    }
+
+    try {
+        $data = consultarCurriculo('getDataAtualizacaoCV', $id_consulta);
+        header("Content-Type: text/plain; charset=utf-8");
+        echo $data;
+    } catch (Exception $e) {
+        enviarErroCurriculo($e, $id_consulta);
+    }
+    exit;
+}
+
 $id_lattes = get("q");
 if (!$id_lattes) {
     http_response_code(400);
