@@ -42,7 +42,12 @@
                 }
             },
             "harvesting": {},
-            "link check": {}
+            "link check": {},
+            "editora": {
+                "children": {
+                    "ibict": {}
+                }
+            }
         }
     },
     "bibliographic": {

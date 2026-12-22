@@ -34,7 +34,13 @@ def executar(
             "error": f"Tarefa {codigo:04d} não possui função run()."
         }
 
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as e:
+
+        if e.name != modulo:
+            return {
+                "success": False,
+                "error": f"Dependencia ausente na tarefa {codigo:04d}: {e.name}."
+            }
 
         return {
             "success": False,

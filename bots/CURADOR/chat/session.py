@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import shlex
 from collections import deque
 import os
 import sys
 import time
 
-from chat.router import localizar
+from chat.router import resolver
 from tasks.executor import executar
 
 
@@ -195,25 +194,13 @@ def iniciar(first_message=None):
         # Procura uma tarefa
         #
 
-        task = localizar(pergunta)
+        task, parametros = resolver(pergunta)
 
         if task is not None:
 
             # Registra somente comandos reconhecidos e efetivamente executados.
             if not ultimos_comandos or ultimos_comandos[-1] != pergunta:
                 ultimos_comandos.append(pergunta)
-
-            #
-            # Divide a linha preservando textos entre aspas
-            #
-
-            partes = shlex.split(pergunta)
-
-            #
-            # Remove o comando e envia apenas os parâmetros
-            #
-
-            parametros = partes[1:]
 
             resposta = executar(
                 codigo=task,

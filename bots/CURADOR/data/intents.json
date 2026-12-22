@@ -259,6 +259,15 @@
             "fontes"
         ]
     },
+    "7000": {
+        "description": "Harvesting OAI-PMH da Editora IBICT para o DataLake",
+        "patterns": [
+            "oai-pmh editora ibict",
+            "harvesting editora ibict",
+            "editora ibict",
+            "coletar editora ibict"
+        ]
+    },
     "8000": {
         "description": "Citações de periódicos cadastrados na BRAPCI",
         "patterns": [

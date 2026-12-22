@@ -16,7 +16,7 @@ import sys
 from config import APP_VERSION
 from lib.banner import show as banner
 from chat.session import iniciar as iniciar_chat
-from chat.router import localizar
+from chat.router import resolver
 from tasks.executor import executar
 
 
@@ -130,7 +130,7 @@ def main():
         [comando] + args.parametros
     )
 
-    codigo = localizar(texto)
+    codigo, parametros = resolver(texto)
 
     if codigo is None:
 
@@ -153,7 +153,7 @@ def main():
 
     resultado = executar(
         codigo,
-        parametros=args.parametros,
+        parametros=parametros,
         chat=None,
         silent=True
     )

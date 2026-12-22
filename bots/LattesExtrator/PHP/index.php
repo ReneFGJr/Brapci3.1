@@ -9,6 +9,63 @@ error_reporting(E_ALL);
 
 
 /*********************************************************
+ * LOG MENSAL DAS CONSULTAS (CSV)
+ *********************************************************/
+function registrarConsultaLattes($idLattes, $harvesting)
+{
+    $diretorio = __DIR__ . DIRECTORY_SEPARATOR . 'logs';
+    $agora = new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo'));
+    $arquivo = $diretorio . DIRECTORY_SEPARATOR
+        . 'consulta-lattes-' . $agora->format('Y-m') . '.log';
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'IP_DESCONHECIDO');
+
+    $idLattes = preg_replace('/[\r\n]+/', '', (string) $idLattes);
+    $harvesting = preg_replace('/[\r\n]+/', '', (string) $harvesting);
+
+    try {
+        if (!is_dir($diretorio)
+            && !mkdir($diretorio, 0755, true)
+            && !is_dir($diretorio)
+        ) {
+            throw new RuntimeException('Não foi possível criar o diretório de logs.');
+        }
+
+        $handle = fopen($arquivo, 'c+');
+        if ($handle === false) {
+            throw new RuntimeException('Não foi possível abrir o arquivo de log.');
+        }
+
+        try {
+            if (!flock($handle, LOCK_EX)) {
+                throw new RuntimeException('Não foi possível bloquear o arquivo de log.');
+            }
+
+            clearstatcache(true, $arquivo);
+            if (filesize($arquivo) === 0) {
+                fputcsv($handle, ['ip', 'id_lattes', 'data', 'hora', 'harvesting']);
+            }
+
+            fseek($handle, 0, SEEK_END);
+            fputcsv($handle, [
+                $ip,
+                $idLattes,
+                $agora->format('Y-m-d'),
+                $agora->format('H:i:s'),
+                $harvesting,
+            ]);
+            fflush($handle);
+            flock($handle, LOCK_UN);
+        } finally {
+            fclose($handle);
+        }
+    } catch (Throwable $e) {
+        // Uma falha no log não deve interromper a consulta ao Lattes.
+        error_log('Falha ao registrar consulta Lattes: ' . $e->getMessage());
+    }
+}
+
+
+/*********************************************************
  * AUTENTICAÇÃO POR IP
  *********************************************************/
 function auth()
@@ -92,6 +149,7 @@ function getFile($id)
             "cached" => false
         ];
     } catch (Exception $e) {
+        registrarConsultaLattes($id, 'Não existe ID');
         enviarErroCurriculo($e, $id);
     }
 }
@@ -200,9 +258,11 @@ if ($id_consulta !== null && $id_consulta !== '') {
 
     try {
         $data = consultarCurriculo('getDataAtualizacaoCV', $id_consulta);
+        registrarConsultaLattes($id_consulta, 'Não');
         header("Content-Type: text/plain; charset=utf-8");
         echo $data;
     } catch (Exception $e) {
+        registrarConsultaLattes($id_consulta, 'Não existe ID');
         enviarErroCurriculo($e, $id_consulta);
     }
     exit;
@@ -214,7 +274,12 @@ if (!$id_lattes) {
     echo "Parâmetro 'q' (ID Lattes) é obrigatório.";
     exit;
 }
+auth();
 $result = getFile($id_lattes);
+registrarConsultaLattes(
+    $id_lattes,
+    !empty($result['cached']) ? 'Não' : 'Sim'
+);
 
 // Envia o arquivo imediatamente
 enviarArquivoSeOk($result);
