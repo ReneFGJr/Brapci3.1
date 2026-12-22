@@ -86,7 +86,7 @@ class Index extends Model
                 $RSP['status'] = '500';
             }
         } else {
-            $RSP['message'] = 'Nenhum arquivo enviado.';
+            $RSP['message'] = $this->uploadErrorMessage($uploadError);
             $RSP['uploadError'] = $uploadError;
             $RSP['uploadErrorMessage'] = $this->uploadErrorMessage($uploadError);
             $RSP['post'] = $_POST;
