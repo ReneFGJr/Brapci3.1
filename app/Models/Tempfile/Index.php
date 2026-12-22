@@ -43,12 +43,20 @@ class Index extends Model
     function upload($d1, $d2, $d3)
     {
         $RSP = [];
-        if (isset($_FILES['file']) && $_FILES['file']['error'] === UPLOAD_ERR_OK) {
+        $uploadedFile = $_FILES['file'] ?? null;
+
+        // Accept both the standard multipart shape and file[file].
+        if (isset($uploadedFile['file']) && is_array($uploadedFile['file'])) {
+            $uploadedFile = $uploadedFile['file'];
+        }
+
+        $uploadError = (int) ($uploadedFile['error'] ?? UPLOAD_ERR_NO_FILE);
+        if (is_array($uploadedFile) && $uploadError === UPLOAD_ERR_OK) {
             // Obtém informações do arquivo
-            $fileTmpPath = $_FILES['file']['tmp_name'];
-            $fileName = $_FILES['file']['name'];
-            $fileSize = $_FILES['file']['size'];
-            $fileType = $_FILES['file']['type'];
+            $fileTmpPath = $uploadedFile['tmp_name'];
+            $fileName = $uploadedFile['name'];
+            $fileSize = $uploadedFile['size'];
+            $fileType = $uploadedFile['type'];
             $fileNameCmps = explode(".", $fileName);
             $fileExtension = strtolower(end($fileNameCmps));
             $fileNameO = md5_file($fileTmpPath) . '.' . $fileExtension;
@@ -79,10 +87,27 @@ class Index extends Model
             }
         } else {
             $RSP['message'] = 'Nenhum arquivo enviado.';
+            $RSP['uploadError'] = $uploadError;
+            $RSP['uploadErrorMessage'] = $this->uploadErrorMessage($uploadError);
             $RSP['post'] = $_POST;
             $RSP['file'] = $_FILES;
             $RSP['status'] = '500';
         }
         return $RSP;
+    }
+
+    private function uploadErrorMessage(int $error): string
+    {
+        return match ($error) {
+            UPLOAD_ERR_OK => 'Upload concluído sem erro.',
+            UPLOAD_ERR_INI_SIZE => 'O arquivo excede o limite upload_max_filesize do servidor.',
+            UPLOAD_ERR_FORM_SIZE => 'O arquivo excede o limite MAX_FILE_SIZE do formulário.',
+            UPLOAD_ERR_PARTIAL => 'O arquivo foi enviado apenas parcialmente.',
+            UPLOAD_ERR_NO_FILE => 'Nenhum arquivo foi recebido pelo servidor.',
+            UPLOAD_ERR_NO_TMP_DIR => 'A pasta temporária do servidor não está disponível.',
+            UPLOAD_ERR_CANT_WRITE => 'O servidor não conseguiu gravar o arquivo temporário.',
+            UPLOAD_ERR_EXTENSION => 'Uma extensão do PHP interrompeu o upload.',
+            default => 'Erro de upload desconhecido.',
+        };
     }
 }
