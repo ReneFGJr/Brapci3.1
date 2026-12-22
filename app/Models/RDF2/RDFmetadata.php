@@ -1030,7 +1030,10 @@ class RDFmetadata extends Model
 
         /************************************************************* COVER */
         $RDFimage = new \App\Models\RDF2\RDFimage();
-        $dr['cover'] = $this->simpleExtract($dd, 'hasCover');
+        $coverId = $this->simpleExtractID($dd, 'hasCover');
+        $dr['cover'] = ((int) $coverId > 0)
+            ? $RDFimage->cover((int) $coverId)
+            : $this->simpleExtract($dd, 'hasCover');
 
 
         /*************************************** SOURCE TYPES ****************/

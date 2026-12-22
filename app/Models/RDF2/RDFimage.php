@@ -483,6 +483,9 @@ class RDFimage extends Model
             $prop = 'hasFileSize';
             $lang = 'nn';
             $RDFconcept->registerLiteral($IDC, $name, $lang, $prop);
+
+            $RSP['dest'] = PATH . '/' . $dest;
+            $RSP['status'] = '200';
         } catch (\Exception $e) {
             $RSP['status'] = '500';
             $RSP['message'] = 'Erro ao salvar dados RDF: ' . $e->getMessage();

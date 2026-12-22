@@ -753,9 +753,14 @@ class Brapci extends Model
         $ccUse = $dt['concept']['cc_use'] ?? $dt['concept']['id_cc'] ?? null;
         $ccId = $dt['concept']['id_cc'] ?? null;
 
-        if (isset($dt['concept']['cc_status']) && ($ccUse !== null) && ($ccUse != $ccId))
+        if (
+            isset($dt['concept']['cc_status'])
+            && is_numeric($ccUse)
+            && (int) $ccUse > 0
+            && (int) $ccUse !== (int) $ccId
+        )
             {
-                $id = $ccUse;
+                $id = (int) $ccUse;
                 $dt = $RDF->le($id);
             }
 
