@@ -523,7 +523,14 @@ class RDFimage extends Model
                 }
                 if ($prop == 'hasCover') {
                     $dir = $line['Caption'];
-                    return ($dir);
+                    // Registros antigos podem guardar em hasCover apenas a
+                    // chave MD5 da imagem. Nesse caso, o caminho real esta no
+                    // nome do conceito de imagem (exposto como "publisher"
+                    // pela API). Nao devolva a chave como se fosse uma URL.
+                    if (!$this->isCoverHash($dir)) {
+                        return $this->coverUrl($dir);
+                    }
+                    $dir = '';
                 }
 
                 if ($prop == 'hasContentType') {
@@ -534,6 +541,11 @@ class RDFimage extends Model
                     $tumb = $line['Caption'];
                 }
 
+            }
+
+            $publisher = trim((string) ($dti['concept']['n_name'] ?? ''));
+            if ($this->isRepositoryPath($publisher)) {
+                return $this->coverUrl($publisher);
             }
 
             if ($dir != '') {
@@ -571,5 +583,25 @@ class RDFimage extends Model
             return $RSP;
         }
         return PATH . '/img/cover/no_cover.png';
+    }
+
+    private function isCoverHash(string $value): bool
+    {
+        return preg_match('/^[a-f0-9]{32}$/i', trim($value)) === 1;
+    }
+
+    private function isRepositoryPath(string $value): bool
+    {
+        return preg_match('#^/?_repository/#', trim($value)) === 1;
+    }
+
+    private function coverUrl(string $value): string
+    {
+        $value = trim($value);
+        if (preg_match('#^https?://#i', $value) === 1) {
+            return $value;
+        }
+
+        return rtrim(PATH, '/') . '/' . ltrim($value, '/');
     }
 }
